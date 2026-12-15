@@ -1,0 +1,20 @@
+# Local working docs (not published)
+prd.md
+*.local.md
+TODO.md
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Local data / scratch
+.taskvas/
+tmp/
+coverage/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
