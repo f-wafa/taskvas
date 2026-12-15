@@ -1,5 +1,6 @@
 import { resolveHubDir } from './hub.js';
-import { linkProject, listProjects, resolveCurrentProject } from './projects.js';
+import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } from './projects.js';
+import { addTask, listTasks, updateTask } from './tasks.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
@@ -9,10 +10,16 @@ Commands:
   project link <slug> [dir] [--name <name>] [--desc <text>]   Link a folder to a hub project (creates it if missing)
   project list                                                List projects in the hub
   where                                                       Print the hub project path linked to the current folder
+  task add <title> [--desc <text>] [--priority low|medium|high] [--tag <tag>]...
+                                                              Add a task to the current project
+  task list [--status todo|doing|done|blocked]                List tasks (optionally filtered by status)
+  task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...
+                                                              Update a task (--tag replaces all tags)
   help                                                        Show this help
 
-Global options:
-  --hub <dir>   Hub directory (default: $TASKVAS_HOME or ~/.taskvas)
+Options:
+  --hub <dir>       Hub directory (default: $TASKVAS_HOME or ~/.taskvas)
+  --project <slug>  Project for task commands (default: project linked to the current folder)
 `;
 
 function splitHubFlag(args) {
@@ -111,6 +118,88 @@ function projectCommand(args, { hubDir, cwd, out }) {
   );
 }
 
+function taskProject(hubDir, cwd, flags) {
+  return flags.project || resolveProjectSlug(hubDir, cwd);
+}
+
+function taskCommand(args, { hubDir, cwd, out, err }) {
+  const [subcommand, ...rest] = args;
+
+  if (subcommand === 'add') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      desc: 'string',
+      priority: 'string',
+      tag: 'multi',
+    });
+    const title = positionals.join(' ').trim();
+    if (!title) {
+      throw new Error(
+        'Usage: taskvas task add <title> [--desc <text>] [--priority low|medium|high] [--tag <tag>]...'
+      );
+    }
+    const slug = taskProject(hubDir, cwd, flags);
+    const task = addTask(hubDir, slug, {
+      title,
+      description: flags.desc === undefined ? '' : flags.desc,
+      priority: flags.priority,
+      tags: flags.tag === undefined ? [] : flags.tag,
+    });
+    out(`Created ${task.id}: ${task.title}`);
+    return 0;
+  }
+
+  if (subcommand === 'list') {
+    const { positionals, flags } = parseCommandArgs(rest, { project: 'string', status: 'string' });
+    if (positionals.length > 0) throw new Error('"task list" does not take positional arguments.');
+    const slug = taskProject(hubDir, cwd, flags);
+    const { tasks, warnings } = listTasks(hubDir, slug, { status: flags.status });
+    for (const warning of warnings) err(`Warning: ${warning.file}: ${warning.message}`);
+    if (tasks.length === 0) {
+      out(`No tasks in project "${slug}".`);
+      return 0;
+    }
+    for (const task of tasks) {
+      const tags = task.tags.length ? `  ${task.tags.map((tag) => `#${tag}`).join(' ')}` : '';
+      out(`${task.id}  ${task.status.padEnd(8)} ${task.priority.padEnd(6)} ${task.title}${tags}`);
+    }
+    return 0;
+  }
+
+  if (subcommand === 'update') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      title: 'string',
+      desc: 'string',
+      status: 'string',
+      priority: 'string',
+      tag: 'multi',
+    });
+    if (positionals.length !== 1) {
+      throw new Error(
+        'Usage: taskvas task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...'
+      );
+    }
+    const patch = {};
+    if (flags.title !== undefined) patch.title = flags.title;
+    if (flags.desc !== undefined) patch.description = flags.desc;
+    if (flags.status !== undefined) patch.status = flags.status;
+    if (flags.priority !== undefined) patch.priority = flags.priority;
+    if (flags.tag !== undefined) patch.tags = flags.tag;
+    if (Object.keys(patch).length === 0) {
+      throw new Error('Nothing to update: pass at least one of --title, --desc, --status, --priority, --tag.');
+    }
+    const slug = taskProject(hubDir, cwd, flags);
+    const task = updateTask(hubDir, slug, positionals[0], patch);
+    out(`Updated ${task.id}: ${task.status}, ${task.priority}`);
+    return 0;
+  }
+
+  throw new Error(
+    subcommand ? `Unknown "task" subcommand "${subcommand}".` : 'Usage: taskvas task <add|list|update> ...'
+  );
+}
+
 export async function main(argv, io = {}) {
   const out = io.stdout || ((line) => console.log(line));
   const err = io.stderr || ((line) => console.error(line));
@@ -134,6 +223,7 @@ export async function main(argv, io = {}) {
     }
 
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
+    if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
 
     throw new Error(`Unknown command "${command}". Run "taskvas help".`);
   } catch (error) {
