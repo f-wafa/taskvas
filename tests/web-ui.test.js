@@ -4,6 +4,22 @@ import path from 'node:path';
 import test from 'node:test';
 import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/board.js';
 import {
+  FIT_PADDING,
+  FRAME_PRESETS,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  autoLayoutFrames,
+  clampZoom,
+  fitBounds,
+  formatZoom,
+  frameSource,
+  frameUrl,
+  layoutBounds,
+  panBy,
+  resolveLayout,
+  zoomAt,
+} from '../web/canvas.js';
+import {
   buildCreatePayload,
   buildUpdatePayload,
   formatTags,
@@ -164,6 +180,106 @@ test('task form helpers normalize tags and validate payloads', () => {
   );
 });
 
+test('canvas layout helpers place three real-size frames per prototype', () => {
+  assert.deepEqual(
+    FRAME_PRESETS.map((preset) => [preset.name, preset.width, preset.height]),
+    [
+      ['desktop', 1440, 900],
+      ['tablet', 768, 1024],
+      ['mobile', 390, 844],
+    ]
+  );
+  assert.deepEqual(autoLayoutFrames(0), {
+    desktop: { x: 0, y: 0 },
+    tablet: { x: 1600, y: 0 },
+    mobile: { x: 2440, y: 0 },
+  });
+  const second = autoLayoutFrames(1);
+  assert.equal(second.desktop.x, 0);
+  assert.ok(second.desktop.y > 1024);
+
+  const prototype = { id: 'T-0001/login-v1', taskId: 'T-0001', slug: 'login-v1', hasMobile: true };
+  assert.equal(frameSource(prototype, 'mobile'), 'mobile.html');
+  assert.equal(frameSource(prototype, 'desktop'), 'index.html');
+  assert.equal(frameSource({ ...prototype, hasMobile: false }, 'mobile'), 'index.html');
+  assert.equal(
+    frameUrl('demo', prototype, 'mobile'),
+    '/p/demo/prototypes/T-0001/login-v1/mobile.html'
+  );
+  assert.equal(
+    frameUrl('demo', { ...prototype, hasMobile: false }, 'mobile'),
+    '/p/demo/prototypes/T-0001/login-v1/index.html'
+  );
+
+  const fixed = resolveLayout(
+    [prototype],
+    { version: 1, prototypes: { [prototype.id]: { frames: { desktop: { x: 40, y: 60 } } } } }
+  );
+  assert.deepEqual(
+    fixed[0].frames.map((frame) => [
+      frame.name,
+      frame.width,
+      frame.height,
+      frame.x,
+      frame.y,
+      frame.source,
+    ]),
+    [
+      ['desktop', 1440, 900, 40, 60, 'index.html'],
+      ['tablet', 768, 1024, 1600, 0, 'index.html'],
+      ['mobile', 390, 844, 2440, 0, 'mobile.html'],
+    ]
+  );
+  assert.deepEqual(layoutBounds(fixed), { x: 40, y: 0, width: 2790, height: 1024 });
+});
+
+test('canvas viewport math clamps zoom, anchors zoom, and fits bounds', () => {
+  assert.equal(clampZoom(0.01), ZOOM_MIN);
+  assert.equal(clampZoom(10), ZOOM_MAX);
+  assert.equal(clampZoom(0.5), 0.5);
+  assert.equal(clampZoom(Number.NaN), 1);
+  assert.equal(formatZoom(0.456), '46%');
+
+  assert.deepEqual(panBy({ x: 10, y: 20, zoom: 1 }, 5, -8), { x: 15, y: 12, zoom: 1 });
+
+  const zoomed = zoomAt({ x: 100, y: 50, zoom: 1 }, { x: 300, y: 200 }, 2);
+  assert.deepEqual(zoomed, { x: -100, y: -100, zoom: 2 });
+  const worldBefore = { x: (300 - 100) / 1, y: (200 - 50) / 1 };
+  const worldAfter = { x: (300 - zoomed.x) / zoomed.zoom, y: (200 - zoomed.y) / zoomed.zoom };
+  assert.deepEqual(worldAfter, worldBefore);
+
+  const bounds = { x: 0, y: 0, width: 2830, height: 1024 };
+  const fitted = fitBounds(bounds, { width: 1440, height: 900 });
+  const expectedZoom = (1440 - FIT_PADDING * 2) / 2830;
+  assert.ok(Math.abs(fitted.zoom - Math.round(expectedZoom * 1000) / 1000) < 0.002);
+  assert.ok(fitted.zoom >= ZOOM_MIN && fitted.zoom <= 1);
+  assert.ok(Math.abs(fitted.x - (1440 - 2830 * fitted.zoom) / 2) < 0.001);
+  assert.ok(Math.abs(fitted.y - (900 - 1024 * fitted.zoom) / 2) < 0.001);
+
+  const small = fitBounds({ x: 0, y: 0, width: 390, height: 390 }, { width: 1440, height: 900 });
+  assert.equal(small.zoom, 1);
+  assert.deepEqual(fitBounds(null, { width: 1440, height: 900 }), { x: 0, y: 0, zoom: 1 });
+});
+
+test('canvas layout uses mobile.html when the API detects it', async (t) => {
+  const { hub, url } = await withServer(t);
+  const proto = path.join(hub, 'projects', 'demo', 'prototypes', 'T-0001', 'login-v1');
+  fs.writeFileSync(path.join(proto, 'mobile.html'), '<!doctype html>');
+  const payload = await (await fetch(`${url}/api/projects/demo`)).json();
+  assert.equal(payload.prototypes[0].hasMobile, true);
+  const layout = resolveLayout(payload.prototypes, payload.canvas);
+  const frames = layout[0].frames;
+  assert.equal(frames.length, 3);
+  const mobile = frames.find((frame) => frame.name === 'mobile');
+  assert.equal(mobile.source, 'mobile.html');
+  assert.equal(
+    frameUrl('demo', payload.prototypes[0], 'mobile'),
+    '/p/demo/prototypes/T-0001/login-v1/mobile.html'
+  );
+  const res = await fetch(`${url}${frameUrl('demo', payload.prototypes[0], 'mobile')}`);
+  assert.equal(res.status, 200);
+});
+
 test('web shell is served with topbar, project selector, tabs, and read views', async (t) => {
   const { url } = await withServer(t);
 
@@ -195,6 +311,16 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="task-priority"/);
   assert.match(html, /id="task-tags"/);
   assert.match(html, /id="task-delete-confirm"/);
+  assert.match(html, /id="canvas-stage"/);
+  assert.match(html, /id="canvas-world"/);
+  assert.match(html, /id="canvas-overlay"/);
+  assert.match(html, /id="canvas-toolbar"/);
+  assert.match(html, /id="canvas-zoom-in"/);
+  assert.match(html, /id="canvas-zoom-out"/);
+  assert.match(html, /id="canvas-zoom-reset"/);
+  assert.match(html, /id="canvas-fit"/);
+  assert.match(html, /id="canvas-message"/);
+  assert.match(html, /id="canvas-hint"/);
   assert.match(html, /<script type="module" src="\/app\.js"><\/script>/);
   assert.match(html, /href="\/styles\.css"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
@@ -210,6 +336,12 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.card-frames\s*\{/);
   assert.match(styles, /\.task-dialog\s*\{/);
   assert.match(styles, /\.btn-primary\s*\{/);
+  assert.match(styles, /body\.is-canvas/);
+  assert.match(styles, /\.canvas-stage\s*\{/);
+  assert.match(styles, /\.canvas-frame\s*\{/);
+  assert.match(styles, /\.canvas-overlay\s*\{/);
+  assert.match(styles, /\.is-navigating\s+\.canvas-overlay/);
+  assert.match(styles, /\.canvas-frame\s+iframe\s*\{[^}]*pointer-events:\s*none/);
   assert.match(styles, /@media \(max-width: 860px\)/);
 
   const app = await fetch(`${url}/app.js`);
@@ -219,6 +351,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(appSource, /from '\/api\.js'/);
   assert.match(appSource, /from '\/board\.js'/);
   assert.match(appSource, /from '\/task-form\.js'/);
+  assert.match(appSource, /from '\/canvas\.js'/);
+  assert.match(appSource, /createCanvasView/);
+  assert.match(appSource, /No prototypes yet/);
   assert.match(appSource, /createTask/);
   assert.match(appSource, /updateTask/);
   assert.match(appSource, /deleteTask/);
@@ -254,4 +389,17 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   for (const label of ['Todo', 'Doing', 'Done', 'Blocked']) {
     assert.match(boardSource, new RegExp(label));
   }
+
+  const canvas = await fetch(`${url}/canvas.js`);
+  assert.equal(canvas.status, 200);
+  assert.match(canvas.headers.get('content-type'), /javascript/);
+  const canvasSource = await canvas.text();
+  assert.match(canvasSource, /export const FRAME_PRESETS/);
+  assert.match(canvasSource, /export function resolveLayout/);
+  assert.match(canvasSource, /export function fitBounds/);
+  assert.match(canvasSource, /addEventListener\('wheel'/);
+  assert.match(canvasSource, /addEventListener\('pointerdown'/);
+  assert.match(canvasSource, /allow-scripts allow-forms allow-modals allow-popups/);
+  assert.match(canvasSource, /mobile\.html/);
+  assert.match(canvasSource, /ResizeObserver/);
 });

@@ -83,21 +83,50 @@
         </section>
 
         <section
-          class="view"
+          class="view view-canvas"
           id="view-canvas"
           role="tabpanel"
           aria-labelledby="tab-canvas"
           data-view="canvas"
           hidden
         >
-          <div class="placeholder">
-            <p class="eyebrow">Canvas</p>
-            <h2>Prototype canvas</h2>
-            <p>
-              The infinite pan/zoom canvas will render each prototype as desktop, tablet, and mobile
-              frames here in the next tasks.
-            </p>
-            <p class="placeholder-project" id="canvas-project"></p>
+          <div class="canvas-shell">
+            <div class="canvas-toolbar" id="canvas-toolbar" hidden>
+              <div class="canvas-toolbar-info">
+                <span class="canvas-project" id="canvas-project"></span>
+                <span class="canvas-meta" id="canvas-meta"></span>
+              </div>
+              <div class="canvas-controls" role="group" aria-label="Canvas zoom">
+                <button type="button" class="tool-btn" id="canvas-zoom-out" aria-label="Zoom out">
+                  −
+                </button>
+                <button
+                  type="button"
+                  class="tool-btn tool-btn-value"
+                  id="canvas-zoom-reset"
+                  aria-label="Zoom 100%. Reset to 100%"
+                >
+                  100%
+                </button>
+                <button type="button" class="tool-btn" id="canvas-zoom-in" aria-label="Zoom in">
+                  +
+                </button>
+                <button type="button" class="tool-btn tool-btn-fit" id="canvas-fit">Fit</button>
+              </div>
+            </div>
+            <div
+              class="canvas-stage"
+              id="canvas-stage"
+              tabindex="0"
+              aria-label="Prototype canvas"
+            >
+              <div class="canvas-world" id="canvas-world"></div>
+              <div class="canvas-overlay" id="canvas-overlay" aria-hidden="true"></div>
+              <div class="canvas-message" id="canvas-message" role="status" hidden></div>
+              <p class="canvas-hint" id="canvas-hint" hidden>
+                Drag to pan · Space + drag · Ctrl/⌘ + wheel to zoom · 0 to fit
+              </p>
+            </div>
           </div>
         </section>
 

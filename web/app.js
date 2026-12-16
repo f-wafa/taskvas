@@ -1,5 +1,6 @@
 import { createTask, deleteTask, getProject, getProjects, updateTask } from '/api.js';
 import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
+import { createCanvasView } from '/canvas.js';
 import {
   buildCreatePayload,
   buildUpdatePayload,
@@ -32,7 +33,6 @@ const els = {
   boardEmpty: document.getElementById('board-empty'),
   board: document.getElementById('board'),
   sheetStrip: document.getElementById('sheet-strip'),
-  canvasProject: document.getElementById('canvas-project'),
   taskDialog: document.getElementById('task-dialog'),
   taskForm: document.getElementById('task-form'),
   taskDialogKicker: document.getElementById('task-dialog-kicker'),
@@ -56,6 +56,8 @@ const els = {
   taskCancelBtn: document.getElementById('task-cancel-btn'),
   taskSubmitBtn: document.getElementById('task-submit-btn'),
 };
+
+const canvasView = createCanvasView(document.getElementById('view-canvas'));
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -122,6 +124,7 @@ function setTab(tab, { updateHash = true, focus = false } = {}) {
   for (const view of els.views) {
     view.hidden = view.dataset.view !== tab;
   }
+  if (canvasView) canvasView.setActive(tab === 'canvas');
 }
 
 function wireTabs() {
@@ -716,20 +719,53 @@ function renderBoardView() {
   els.board.append(board);
 }
 
-function renderPlaceholder() {
-  if (!els.canvasProject) return;
-  if (state.detail && state.detail.project) {
-    const { name, slug } = state.detail.project;
-    els.canvasProject.textContent = `Project: ${name && name !== slug ? `${name} (${slug})` : slug}`;
-  } else {
-    els.canvasProject.textContent = '';
+function renderCanvasView() {
+  if (!canvasView) return;
+  if (state.error) {
+    canvasView.showMessage({
+      eyebrow: 'Canvas',
+      title: "Couldn't open the canvas",
+      body: state.error,
+      actionLabel: 'Retry',
+      onAction: retry,
+    });
+    return;
   }
+  if (state.loading && !state.detail) {
+    canvasView.showMessage({ eyebrow: 'Canvas', title: 'Loading project…' });
+    return;
+  }
+  if (state.projects.length === 0) {
+    canvasView.showMessage({
+      eyebrow: 'Canvas',
+      title: 'No projects yet',
+      body: 'Link a folder to a hub project to see its prototypes here:',
+      code: 'taskvas project link <slug> .',
+    });
+    return;
+  }
+  if (!state.detail) {
+    canvasView.showMessage({ eyebrow: 'Canvas', title: 'Loading project…' });
+    return;
+  }
+  const { project, prototypes = [], canvas, warnings = [] } = state.detail;
+  if (prototypes.length === 0) {
+    canvasView.showMessage({
+      eyebrow: 'Canvas',
+      title: 'No prototypes yet',
+      body: 'Add a prototype at prototypes/<taskId>/<slug>/index.html in the hub project, then refresh.',
+      actionLabel: 'Refresh',
+      onAction: refreshProject,
+    });
+    return;
+  }
+  canvasView.update({ slug: project.slug, project, prototypes, canvas, warnings });
 }
 
 function render() {
   renderBoardView();
   renderSheetStrip();
-  renderPlaceholder();
+  renderCanvasView();
 }
 
 function init() {

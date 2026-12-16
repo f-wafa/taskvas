@@ -42,6 +42,12 @@ typography:
     fontWeight: 500
     lineHeight: "1.5"
     letterSpacing: "0.05em"
+  canvas-label:
+    fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace'
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: "1.25"
+    letterSpacing: "0.02em"
 rounded:
   xs: "1px"
   sm: "2px"
@@ -84,6 +90,17 @@ components:
     rounded: "{rounded.sm}"
     padding: "7px 10px"
     height: "36px"
+  canvas-tool:
+    backgroundColor: "{colors.base-2}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.sm}"
+    padding: "5px 10px"
+    height: "34px"
+  canvas-frame-label:
+    backgroundColor: "{colors.base-2}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.sm}"
+    padding: "4px 7px"
   project-select:
     backgroundColor: "{colors.base-2}"
     textColor: "{colors.bone}"
@@ -172,6 +189,7 @@ A warm darkroom palette: carbon room, warm bone ink, one safelight accent, and t
 - **Body** (400, 14px, 1.5): base text.
 - **Card description** (400, 12.5px, 1.45, 2-line clamp): optional task description.
 - **Mono label** (500–600, 11px, 0.04–0.16em tracking, uppercase where noted): column headings (0.16em), priority badges (0.08em), tags, frame counts, sheet strip, task IDs, picker label, slug pill.
+- **Canvas label** (400, 12px, 1.25, 0.02em): canvas frame header bars, toolbar meta and zoom controls, canvas hint, zoom readout.
 - **Eyebrow** (500, 11px, 0.16em uppercase, amber): placeholders and empty states.
 
 ## Layout
@@ -181,6 +199,7 @@ A warm darkroom palette: carbon room, warm bone ink, one safelight accent, and t
 - **Content gutters:** `clamp(16px, 2.4vw, 26px)` on all sides.
 - **Board:** four equal columns (`repeat(4, minmax(0, 1fr))`), 18px gap, aligned to start so short columns do not stretch. At ≤1100px columns floor at 236px and the board scrolls horizontally. At ≤860px it becomes a snap-scrolling horizontal row of `minmax(260px, 82vw)` columns.
 - **Column:** header rule, then cards stacked with 12px gaps. Empty columns show a dashed 22px-padded `No tasks` panel.
+- **Canvas:** when the Canvas tab is active, `body.is-canvas` locks the page to `100vh` and the stage takes all remaining height under the top bar, sheet strip, and its own toolbar. The stage is an infinite world transformed by `translate(x, y) scale(zoom)` with top-left origin; zoom is clamped 0.1–3. Fit pads by 56px (28px under 700px wide) and never zooms above 100%. Auto-layout reproduces the PRD preset: Desktop x=0, Tablet x=1600, Mobile x=2440, with rows 240px apart (next prototype y=1264 before saved canvas offsets). Saved `canvas.json` positions override auto-layout per frame.
 - **Spacing rhythm:** 4 / 6 / 8 / 12 / 16 / 18 / 26px.
 
 ## Elevation & Depth
@@ -235,6 +254,15 @@ Character: the same darkroom card, flipped open. One native modal `#task-dialog`
 ### Card Interaction
 Character: the frame strip is the button. Cards stay visually unchanged; a transparent full-card `.card-open` button with `aria-label="Open task: …"` sits above the card content, so pointer or keyboard (Tab then Enter/Space) opens the edit dialog. Focus shows the amber ring via `.card:focus-within`; the inner button hides its own outline to avoid a double ring.
 
+### Canvas Stage & Toolbar
+Character: the darkroom floor under the safelight. Toolbar: Room Black bar with hairline bottom, project name at 14px/600 beside 12px mono meta (`N prototypes · 3N frames`); zoom controls right-aligned as 34px Base Raised tool buttons (`−`, amber value button showing current zoom %, `+`, `Fit`). Stage: Room Black ground with a faint 240px SVG hairline grid that pans and zooms with the world, `cursor: grab` / `grabbing`, `touch-action: none`, focusable (`tabindex="0"`, amber inset focus ring) with a bottom-left 12px mono hint. Empty/loading/error states center a dashed blank-frame panel with eyebrow, 20px heading, Dim copy, inline `<code>` path, and an optional ghost action. `body.is-canvas` locks scroll to the viewport.
+
+### Canvas Frames & Labels
+Character: the contact sheet itself, full scale. Each prototype becomes three absolutely positioned `.canvas-frame` elements sized to the real preset (Desktop 1440×900, Tablet 768×1024, Mobile 390×844); the iframe keeps that exact CSS viewport so prototype media queries fire correctly, and the whole world is scaled with one CSS transform. Frames use `border-radius: 2px`, a 1px Hairline Strong outline inset over the iframe, and a #0e0e10 ground. Each frame carries a `.canvas-frame-label` header bar sitting flush above it, `title` and `aria-label` carrying the full prototype name, viewport, and source. The bar is counter-scaled by `1/zoom` so its type stays a constant 12px, while its width is `frameWidth × zoom` so it always matches the frame's visual width: long content wraps between spans (`id`, viewport, source) and ellipsizes inside a span rather than overlapping its neighbour. Mobile source `mobile.html` is highlighted in Safelight Amber and gets an `.is-mobile-source` marker; when absent the mobile frame falls back to `index.html`. Iframes are `sandbox="allow-scripts allow-forms allow-modals allow-popups"`, `loading="lazy"`, `tabindex="-1"`, and `pointer-events: none` so the stage owns pan/zoom.
+
+### Navigation, Overlay & Shortcuts
+Character: camera moves that never tax the frames. Drag the background to pan; hold Space and drag to pan even over a frame; non-modifier wheel/two-finger scroll pans; Ctrl/⌘ + wheel or trackpad pinch zooms anchored at the cursor; two-pointer touch pinch zooms and pans around the midpoint. While navigating, the stage adds `.is-navigating`, shows the transparent `#canvas-overlay` above iframes (`pointer-events: auto`) and forces iframes to `pointer-events: none`; the state clears 140ms after the last wheel/pointer end. Toolbar `−`/`+` step ×1.2 around stage centre; the zoom readout resets to 100%; `Fit` re-fits. Keyboard when Canvas is active and not typing: `0` fit, `+`/`=` zoom in, `-` zoom out, Space enables pan. Resizing refits only while the view is untouched.
+
 ### Motion
 Restrained and interruptible: 120ms ease on card border/translate only. State changes are immediate (no fades, no reveals). `prefers-reduced-motion: reduce` collapses all transitions and scroll behaviour to 0.01ms.
 
@@ -244,7 +272,10 @@ Restrained and interruptible: 120ms ease on card border/translate only. State ch
 - **Do** reserve safelight amber for the single accent and state colours for blocked/done only.
 - **Do** keep functional text at 11px or larger and ≥ 5:1 contrast against Room and Film Base.
 - **Do** keep controls standard (select, tabs, buttons) and visible on keyboard focus with the amber 2px ring.
-- **Don't** add shadows, glassmorphism, gradients, or repeating-stripe textures; depth is tonal and flat.
+- **Do** keep canvas frames at their real viewport widths and scale the world with a single `transform`; never fake a viewport by resizing the iframe.
+- **Do** keep frame labels at constant screen size, clipped to the frame's visual width, so labels never collide at fit zoom.
+- **Do** keep the transparent overlay active during pan/zoom and clear it when navigation settles.
+- **Don't** add shadows, glassmorphism, gradients, or repeating-stripe textures; depth is tonal and flat (the faint canvas grid is a spatial reference, not decoration).
 - **Don't** use the photography vocabulary to fake features — frames stand for prototypes and nothing else.
 - **Don't** hide cards to signal state; Done and Blocked cards remain fully legible in their columns.
 - **Don't** introduce a second accent colour or fetch any external font, image, or script.
