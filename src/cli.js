@@ -1,6 +1,7 @@
 import { resolveHubDir } from './hub.js';
 import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } from './projects.js';
 import { addTask, listTasks, updateTask } from './tasks.js';
+import { archiveProject, listArchives, restoreArchive } from './archive.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
@@ -15,6 +16,9 @@ Commands:
   task list [--status todo|doing|done|blocked]                List tasks (optionally filtered by status)
   task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...
                                                               Update a task (--tag replaces all tags)
+  archive [<slug>] [--note <text>]                            Archive a project to a zip (default: project linked to cwd)
+  archive list                                                List archives in the hub
+  restore <slug|path.zip> [--force]                           Restore an archive into an active project
   help                                                        Show this help
 
 Options:
@@ -200,6 +204,51 @@ function taskCommand(args, { hubDir, cwd, out, err }) {
   );
 }
 
+function archiveCommand(args, { hubDir, cwd, out, err }) {
+  const [subcommand, ...rest] = args;
+
+  if (subcommand === 'list') {
+    const { positionals } = parseCommandArgs(rest, {});
+    if (positionals.length > 0) throw new Error('"archive list" does not take arguments.');
+    const { archives, warnings } = listArchives(hubDir);
+    for (const warning of warnings) err(`Warning: ${warning.file}: ${warning.message}`);
+    if (archives.length === 0) {
+      out('No archives in hub.');
+      return 0;
+    }
+    for (const archive of archives) {
+      const note = archive.note ? `  "${archive.note}"` : '';
+      const counts = archive.counts;
+      out(
+        `${archive.file}  ${archive.slug}  ${archive.name}  ${archive.archivedAt}  ` +
+          `${counts.tasks} tasks (${counts.done} done)  ${counts.prototypes} prototypes${note}`
+      );
+    }
+    return 0;
+  }
+
+  const { positionals, flags } = parseCommandArgs(args, { note: 'string' });
+  if (positionals.length > 1) throw new Error('Too many arguments for "archive".');
+  const slug = positionals[0] || resolveProjectSlug(hubDir, cwd);
+  const result = archiveProject(hubDir, slug, { note: flags.note || '' });
+  out(`Archived "${result.manifest.slug}" -> ${result.file}`);
+  out(
+    `Tasks: ${result.manifest.counts.tasks} (${result.manifest.counts.done} done), ` +
+      `prototypes: ${result.manifest.counts.prototypes}`
+  );
+  return 0;
+}
+
+function restoreCommand(args, { hubDir, out }) {
+  const { positionals, flags } = parseCommandArgs(args, { force: 'boolean' });
+  if (positionals.length !== 1) {
+    throw new Error('Usage: taskvas restore <slug|path.zip> [--force]');
+  }
+  const result = restoreArchive(hubDir, positionals[0], { force: Boolean(flags.force) });
+  out(`Restored "${result.slug}" -> ${result.dir}`);
+  return 0;
+}
+
 export async function main(argv, io = {}) {
   const out = io.stdout || ((line) => console.log(line));
   const err = io.stderr || ((line) => console.error(line));
@@ -224,6 +273,8 @@ export async function main(argv, io = {}) {
 
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
     if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
+    if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
+    if (command === 'restore') return restoreCommand(args, { hubDir, out });
 
     throw new Error(`Unknown command "${command}". Run "taskvas help".`);
   } catch (error) {

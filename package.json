@@ -28,5 +28,8 @@
     "ai",
     "skill"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "fflate": "^0.8.4"
+  }
 }
