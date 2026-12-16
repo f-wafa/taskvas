@@ -1,0 +1,219 @@
+---
+name: Taskvas
+description: Local task board and prototype canvas for AI-assisted UI work, reviewed on a darkroom light table.
+colors:
+  room: "#0a0a0b"
+  base: "#121214"
+  base-2: "#17171a"
+  line: "#26262a"
+  line-strong: "#34343a"
+  bone: "#e8e2d6"
+  dim: "#a39d90"
+  faint: "#8b8579"
+  safelight: "#f0a03c"
+  blocked: "#e2564a"
+  done: "#86b58a"
+typography:
+  title:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "22px"
+    fontWeight: 650
+    lineHeight: "1.2"
+    letterSpacing: "-0.02em"
+  card-title:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "13.5px"
+    fontWeight: 600
+    lineHeight: "1.3"
+    letterSpacing: "-0.005em"
+  body:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: "1.5"
+  body-small:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: "1.45"
+  label:
+    fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace'
+    fontSize: "11px"
+    fontWeight: 500
+    lineHeight: "1.5"
+    letterSpacing: "0.05em"
+rounded:
+  xs: "1px"
+  sm: "2px"
+  md: "3px"
+  round: "50%"
+spacing:
+  xxs: "4px"
+  xs: "6px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "18px"
+  gutter: "26px"
+components:
+  button-ghost:
+    backgroundColor: "{colors.base-2}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+    height: "32px"
+  project-select:
+    backgroundColor: "{colors.base-2}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.sm}"
+    padding: "6px 30px 6px 10px"
+    height: "34px"
+  tab:
+    textColor: "{colors.dim}"
+    padding: "8px 0 9px"
+    height: "36px"
+  tab-active:
+    textColor: "{colors.bone}"
+    padding: "8px 0 9px"
+  task-card:
+    backgroundColor: "{colors.base}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.md}"
+  priority-high:
+    textColor: "{colors.safelight}"
+  tag:
+    backgroundColor: "{colors.base}"
+    textColor: "{colors.dim}"
+    rounded: "{rounded.xs}"
+    padding: "1px 4px"
+---
+
+# Design System: Taskvas
+
+## Overview
+
+**Creative North Star: "The Contact Sheet"**
+
+Taskvas is a darkroom: near-black room, a single safelight rule along the top edge, and every task laid out as a strip of prototype frames you can scan at a glance. The developer is not browsing a marketing page; they are checking what the AI has produced. So the chrome is thin, the ground never competes, and the prototype count on each card is not a number in a corner but a three-frame strip with frame numbers — the product's own signature move.
+
+The world enters only through palette, type, density, and that one signature move. Navigation stays standard: a project select, three tabs, four columns. Colour does real work: safelight amber is the single accent (high priority, the active tab, the wordmark pixel, frame numbers), red means blocked, green means done, grey means untouched. Black and bone carry everything else.
+
+Rejected directions from the same round: edge-notched card decks (archival, flat), emission-line rails (replaced columns with a rail), bitmap specimens (poster type fights task titles), orienteering maps (terrain palette breaks the single accent), ticket wallets (sequential flow), acetate manuals (tab rail as navigation), and streaming walls (metadata hidden until focus).
+
+**Key Characteristics:**
+- Near-black room with one warm safelight amber accent and semantic state hues.
+- Contact-sheet cards: a three-frame wireframe strip sits above every task title.
+- Mono labels at 11px with wide tracking; body in the native Windows system face.
+- Hairline 1px rules and 2–3px radii; no shadows anywhere.
+- Horizontal snap-scrolling columns on narrow screens; no hiding of any card.
+
+## Colors
+
+A warm darkroom palette: carbon room, warm bone ink, one safelight accent, and three state hues that always carry meaning.
+
+### Primary
+- **Safelight Amber** (#f0a03c): the single accent. Top lamp rule, active tab underline, the second wordmark pixel, high priority, frame numbers, focus ring, eyebrow labels, canvas placeholders.
+- **Amber Ink** (#0a0a0b): text placed on a filled amber surface (selection).
+
+### Neutral
+- **Room Black** (#0a0a0b): page ground and top bar; the darkroom itself.
+- **Film Base** (#121214): card surfaces.
+- **Film Base Raised** (#17171a): button and select fills, inline code.
+- **Hairline** (#26262a): borders, column rules, frame gaps, card-footer rule.
+- **Hairline Strong** (#34343a): interactive control borders, empty-state dash.
+- **Bone** (#e8e2d6): primary text, count numbers, project title.
+- **Dim** (#a39d90): secondary text, descriptions, inactive tabs, column headings, tags.
+- **Faint** (#8b8579): tertiary meta — task IDs, frame counts, section labels, placeholders. Still ≥ 5:1 on both grounds.
+
+### Tertiary (state only — never decorative)
+- **Blocked Red** (#e2564a): blocked column dot, blocked card border, warnings count, warning icon.
+- **Done Green** (#86b58a): done column dot only.
+
+### Named Rules
+
+**The Safelight Rule.** Amber is the only accent. If a surface needs emphasis and it is not a state (blocked/done), it earns amber or it stays bone. Never introduce a second accent hue.
+
+**The State Earns Hue Rule.** Red and green appear only where they mean blocked or done. A card in Done is not green; its column dot is.
+
+**The AA Floor Rule.** Body and meta text is never darker than Faint (#8b8579), which holds ≥ 5:1 on Room and Film Base. Functional text is never smaller than 11px; only the aria-hidden frame strip numbers sit at 8px.
+
+## Typography
+
+**Title / Body Font:** Segoe UI Variable Text with Segoe UI and system-ui fallbacks. The native Windows face keeps the tool local and fast; no external fonts are fetched.
+
+**Label / Mono Font:** Cascadia Mono with Cascadia Code, Consolas, and ui-monospace fallbacks. Used for counts, tabs strip, column headings, priority badges, tags, task IDs, and frame numbers.
+
+### Hierarchy
+- **Project title** (650, 22px, 1.2, -0.02em): project name above the board; drops to 20px at ≤860px.
+- **Placeholder heading** (600, 20px, -0.015em): Canvas and Archive placeholders.
+- **Card title** (600, 13.5px, 1.3, -0.005em): task title, wraps to two or more lines without truncation.
+- **Body** (400, 14px, 1.5): base text.
+- **Card description** (400, 12.5px, 1.45, 2-line clamp): optional task description.
+- **Mono label** (500–600, 11px, 0.04–0.16em tracking, uppercase where noted): column headings (0.16em), priority badges (0.08em), tags, frame counts, sheet strip, task IDs, picker label, slug pill.
+- **Eyebrow** (500, 11px, 0.16em uppercase, amber): placeholders and empty states.
+
+## Layout
+
+- **Top bar:** sticky at `top: 0`, min-height 58px, brand left, project select beside it, tabs pushed right. At ≤860px the tabs drop to a full-width third row.
+- **Sheet strip:** full-width mono summary under the top bar — tasks, prototypes, frames (3 per prototype), blocked count, warning count, project slug on the right. Wraps on narrow screens.
+- **Content gutters:** `clamp(16px, 2.4vw, 26px)` on all sides.
+- **Board:** four equal columns (`repeat(4, minmax(0, 1fr))`), 18px gap, aligned to start so short columns do not stretch. At ≤1100px columns floor at 236px and the board scrolls horizontally. At ≤860px it becomes a snap-scrolling horizontal row of `minmax(260px, 82vw)` columns.
+- **Column:** header rule, then cards stacked with 12px gaps. Empty columns show a dashed 22px-padded `No tasks` panel.
+- **Spacing rhythm:** 4 / 6 / 8 / 12 / 16 / 18 / 26px.
+
+## Elevation & Depth
+
+Completely flat — no `box-shadow` elevation anywhere. Depth is tonal only: Room (#0a0a0b) → Film Base (#121214) → Base Raised (#17171a), separated by 1px hairlines. The blocked card alone gets a 1px tinted ring (`0 0 0 1px rgba(226,86,74,0.1)`) as a state indicator, not elevation.
+
+**Shadow Vocabulary:** none. Interactions never lift with shadows; the only hover movement is a 1px translate on cards with a border-colour change.
+
+## Shapes
+
+- Radii are near-square: 1px for tags and the wordmark-free blocks, 2px for controls, warnings, and the slug pill, 3px for cards, columns' empty panels, and placeholders.
+- Borders are 1px solid everywhere; 1px dashed for empty columns, empty states, placeholders, and the inner blank-frame marker.
+- Cards clip overflow with `overflow: hidden` so the frame strip sits flush in the top rounded corners.
+- Status dots are 5px circles. The brand mark is four 7px squares in a 2×2 grid with a 2px gap; the top-right square is amber.
+- The frame strip is a 3-column grid with 1px gaps over a hairline background, giving each frame a 1px cut line.
+
+## Components
+
+### Brand Mark
+Character: four pixels, one lit. Two-by-two grid of 7px squares; the second square uses Safelight Amber. Always paired with the wordmark "Taskvas" at 15px/600.
+
+### Top Bar & Tabs
+Character: quiet control rail. Sticky, hairline bottom. Tabs are text buttons (13px, 36px min height) with Dim text; the active tab is Bone with a 2px inset amber underline. Keyboard: arrow keys, Home, End; `aria-selected` and roving `tabindex`.
+
+### Project Select
+Character: instrument knob. Mono "PROJECT" label at 11px above/beside a 34px select with Film Base Raised fill, Hairline Strong border, 2px radius, and an inline SVG chevron. Focus-visible gets a 2px amber outline offset 2px. Disabled drops to Faint at 0.7 opacity.
+
+### Sheet Strip
+Character: darkroom log line. 11px mono, Faint base with Bone numbers. Blocked and warning counts switch to Blocked Red. Hidden until a project detail is loaded.
+
+### Task Card (Signature Component)
+Character: a frame strip clipped to a record. Film Base surface, Hairline border, 3px radius. Top: `card-frames` — three 62px frames, each numbered `01`–`03` (or `—` for blanks), filled with a deterministic wireframe variant (0–3) derived from the prototype slug, an amber accent bar, and an overflow chip `+N` on the third frame when more than three prototypes exist. Blocked cards swap the wireframe accent to red and tint the border and title. Body: title + uppercase priority badge (HIGH amber, MEDIUM Dim, LOW Faint), optional 2-line description, tag chips, right-aligned frame count (`N frames`, `aria-label="N prototypes"`), then a hairline-topped footer with the task ID. Hover: border to Hairline Strong and 1px lift. All frame art is `aria-hidden`.
+
+### Priority Badge
+Character: stencil mark, not a pill. 11px mono uppercase, 0.08em tracking, no background or border; colour carries the level (High = Safelight, Medium = Dim, Low = Faint).
+
+### Tag Chip
+Character: small catalog stamp. 11px mono, Dim text, 1px Hairline border, 1px radius, 1–4px padding.
+
+### Warnings & Error Banners
+Character: red notice on the bench. Tinted dark-red surface (#171312 warnings, #1a1211 error), full 1px red-tinted border (never a single side-tab), 2px radius, 13px/12.5px text. Warnings show a circular `!` icon, count in Bone, and a list of `file — message` rows with mono file codes. Errors include a ghost Retry button. `role="status"` for warnings, `role="alert"` for errors.
+
+### Empty States & Placeholders
+Character: blank contact frame. Dashed Hairline Strong border, 3px radius, #0e0e10 fill, amber eyebrow, bone heading, dim copy, inline `<code>` command hints.
+
+### Motion
+Restrained and interruptible: 120ms ease on card border/translate only. State changes are immediate (no fades, no reveals). `prefers-reduced-motion: reduce` collapses all transitions and scroll behaviour to 0.01ms.
+
+## Do's and Don'ts
+
+- **Do** keep the frame strip as the only decorative element on a card; it carries real prototype count information and must stay accurate to the `prototypes` array.
+- **Do** reserve safelight amber for the single accent and state colours for blocked/done only.
+- **Do** keep functional text at 11px or larger and ≥ 5:1 contrast against Room and Film Base.
+- **Do** keep controls standard (select, tabs, buttons) and visible on keyboard focus with the amber 2px ring.
+- **Don't** add shadows, glassmorphism, gradients, or repeating-stripe textures; depth is tonal and flat.
+- **Don't** use the photography vocabulary to fake features — frames stand for prototypes and nothing else.
+- **Don't** hide cards to signal state; Done and Blocked cards remain fully legible in their columns.
+- **Don't** introduce a second accent colour or fetch any external font, image, or script.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { STATUS_COLUMNS, buildBoard, pluralize } from '../web/board.js';
+import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/board.js';
 import { linkProject } from '../src/projects.js';
 import { addTask, updateTask } from '../src/tasks.js';
 import { startServer } from '../src/server.js';
@@ -62,6 +62,36 @@ test('board helpers group tasks into four columns with prototype counts', () => 
   assert.equal(pluralize(2, 'prototype'), '2 prototypes');
 });
 
+test('frame slots show up to three prototype frames with overflow count', () => {
+  const empty = buildFrameSlots([]);
+  assert.equal(empty.slots.length, 3);
+  assert.equal(empty.overflow, 0);
+  assert.deepEqual(
+    empty.slots.map((slot) => slot.prototype),
+    [null, null, null]
+  );
+  assert.deepEqual(
+    empty.slots.map((slot) => slot.label),
+    ['01', '02', '03']
+  );
+
+  const prototypes = [
+    { id: 'T-0001/a', taskId: 'T-0001', slug: 'login-v1' },
+    { id: 'T-0001/b', taskId: 'T-0001', slug: 'login-v2' },
+    { id: 'T-0001/c', taskId: 'T-0001', slug: 'login-v3' },
+    { id: 'T-0001/d', taskId: 'T-0001', slug: 'login-v4' },
+  ];
+  const board = buildBoard([{ id: 'T-0001', title: 'One', status: 'todo', priority: 'low', tags: [] }], prototypes);
+  assert.equal(board[0].tasks[0].prototypeCount, 4);
+  assert.equal(board[0].tasks[0].prototypes.length, 4);
+
+  const full = buildFrameSlots(board[0].tasks[0].prototypes);
+  assert.equal(full.overflow, 1);
+  assert.ok(full.slots.every((slot) => slot.prototype));
+  assert.ok(full.slots.every((slot) => slot.variant >= 0 && slot.variant < 4));
+  assert.equal(buildFrameSlots(prototypes, 2).overflow, 2);
+});
+
 test('web shell is served with topbar, project selector, tabs, and read views', async (t) => {
   const { url } = await withServer(t);
 
@@ -83,6 +113,8 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="view-archive"/);
   assert.match(html, /id="warnings"/);
   assert.match(html, /id="board"/);
+  assert.match(html, /id="sheet-strip"/);
+  assert.match(html, /class="lamp"/);
   assert.match(html, /<script type="module" src="\/app\.js"><\/script>/);
   assert.match(html, /href="\/styles\.css"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
@@ -94,6 +126,8 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.board\s*\{/);
   assert.match(styles, /grid-template-columns/);
   assert.match(styles, /\.card\s*\{/);
+  assert.match(styles, /--safelight:/);
+  assert.match(styles, /\.card-frames\s*\{/);
   assert.match(styles, /@media \(max-width: 860px\)/);
 
   const app = await fetch(`${url}/app.js`);

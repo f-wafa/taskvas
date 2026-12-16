@@ -1,5 +1,5 @@
 import { getProject, getProjects } from '/api.js';
-import { buildBoard, pluralize } from '/board.js';
+import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
 
 const TABS = ['board', 'canvas', 'archive'];
 const STORAGE_KEY = 'taskvas.project';
@@ -23,6 +23,7 @@ const els = {
   projectHeader: document.getElementById('project-header'),
   boardEmpty: document.getElementById('board-empty'),
   board: document.getElementById('board'),
+  sheetStrip: document.getElementById('sheet-strip'),
   canvasProject: document.getElementById('canvas-project'),
 };
 
@@ -256,51 +257,122 @@ function renderColumn(column) {
   );
 }
 
+function renderFrameStrip(task) {
+  const { slots, overflow } = buildFrameSlots(task.prototypes, 3);
+  const strip = h('div', { class: 'card-frames', aria: { hidden: 'true' } });
+  for (const slot of slots) {
+    const frame = h('div', {
+      class: slot.prototype ? `frame wf-${slot.variant}` : 'frame is-blank',
+    });
+    frame.append(h('span', { class: 'frame-no' }, slot.prototype ? slot.label : '—'));
+    if (slot.prototype) {
+      frame.append(
+        h('span', { class: 'wf-bar' }),
+        h('span', { class: 'wf-block' }),
+        h('span', { class: 'wf-accent' })
+      );
+    }
+    if (overflow > 0 && slot.index === slots.length) {
+      frame.append(h('span', { class: 'frame-more' }, `+${overflow}`));
+    }
+    strip.append(frame);
+  }
+  return strip;
+}
+
 function renderCard(task) {
   const tags = task.tags || [];
   const description = task.description || '';
+  const count = task.prototypeCount || 0;
   return h(
     'article',
     {
       class: 'card',
       dataset: { taskId: task.id, status: task.status, priority: task.priority },
     },
+    renderFrameStrip(task),
     h(
       'div',
-      { class: 'card-top' },
-      h('h3', { class: 'card-title' }, task.title),
-      h(
-        'span',
-        {
-          class: `badge badge-priority priority-${task.priority}`,
-          title: `Priority: ${task.priority}`,
-        },
-        task.priority
-      )
-    ),
-    description
-      ? h('p', { class: 'card-desc' }, description.length > 140 ? `${description.slice(0, 137)}…` : description)
-      : null,
-    h(
-      'div',
-      { class: 'card-meta' },
+      { class: 'card-body' },
       h(
         'div',
-        { class: 'tags' },
-        ...tags.map((tag) => h('span', { class: 'tag' }, `#${tag}`))
+        { class: 'card-top' },
+        h('h3', { class: 'card-title' }, task.title),
+        h(
+          'span',
+          {
+            class: `badge badge-priority priority-${task.priority}`,
+            title: `Priority: ${task.priority}`,
+          },
+          task.priority
+        )
       ),
+      description
+        ? h(
+            'p',
+            { class: 'card-desc' },
+            description.length > 140 ? `${description.slice(0, 137)}…` : description
+          )
+        : null,
       h(
-        'span',
-        {
-          class: `proto-count${task.prototypeCount === 0 ? ' is-zero' : ''}`,
-          title: pluralize(task.prototypeCount, 'prototype'),
-        },
-        h('span', { class: 'proto-icon', aria: { hidden: true } }, '▣'),
-        ` ${pluralize(task.prototypeCount, 'prototype')}`
-      )
-    ),
-    h('div', { class: 'card-foot' }, h('span', { class: 'task-id' }, task.id))
+        'div',
+        { class: 'card-meta' },
+        h(
+          'div',
+          { class: 'tags' },
+          ...tags.map((tag) => h('span', { class: 'tag' }, tag))
+        ),
+        h(
+          'span',
+          {
+            class: `proto-count${count === 0 ? ' is-zero' : ''}`,
+            title: pluralize(count, 'prototype'),
+            aria: { label: pluralize(count, 'prototype') },
+          },
+          `${count} ${count === 1 ? 'frame' : 'frames'}`
+        )
+      ),
+      h('div', { class: 'card-foot' }, h('span', { class: 'task-id' }, task.id))
+    )
   );
+}
+
+function renderSheetStrip() {
+  if (!els.sheetStrip) return;
+  els.sheetStrip.replaceChildren();
+  if (!state.detail || !state.detail.project) {
+    els.sheetStrip.hidden = true;
+    return;
+  }
+  const { project, tasks = [], prototypes = [], warnings = [] } = state.detail;
+  const blocked = tasks.filter((task) => task.status === 'blocked').length;
+  els.sheetStrip.hidden = false;
+  append(els.sheetStrip, [
+    h('span', {}, h('b', {}, String(tasks.length)), ` ${tasks.length === 1 ? 'task' : 'tasks'}`),
+    h(
+      'span',
+      {},
+      h('b', {}, String(prototypes.length)),
+      ` ${prototypes.length === 1 ? 'prototype' : 'prototypes'}`
+    ),
+    h(
+      'span',
+      {},
+      h('b', {}, String(prototypes.length * 3)),
+      ` ${prototypes.length * 3 === 1 ? 'frame' : 'frames'}`
+    ),
+    blocked > 0
+      ? h('span', { class: 'strip-warn' }, `${blocked} blocked`)
+      : h('span', {}, '0 blocked'),
+    warnings.length > 0
+      ? h(
+          'span',
+          { class: 'strip-warn' },
+          `${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`
+        )
+      : null,
+    h('span', { class: 'strip-right' }, `project ${project.slug}`),
+  ]);
 }
 
 function renderBoardView() {
@@ -348,7 +420,7 @@ function renderBoardView() {
   renderWarnings(warnings);
 
   els.projectHeader.hidden = false;
-  els.projectHeader.append(
+  append(els.projectHeader, [
     h(
       'div',
       { class: 'project-title-row' },
@@ -356,12 +428,7 @@ function renderBoardView() {
       h('span', { class: 'slug-pill' }, project.slug)
     ),
     project.description ? h('p', { class: 'project-desc' }, project.description) : null,
-    h(
-      'p',
-      { class: 'project-meta' },
-      `${pluralize(tasks.length, 'task')} · ${pluralize(prototypes.length, 'prototype')}`
-    )
-  );
+  ]);
 
   if (tasks.length === 0) {
     els.boardEmpty.hidden = false;
@@ -389,6 +456,7 @@ function renderPlaceholder() {
 
 function render() {
   renderBoardView();
+  renderSheetStrip();
   renderPlaceholder();
 }
 
