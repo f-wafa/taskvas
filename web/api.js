@@ -1,0 +1,63 @@
+export class ApiError extends Error {
+  constructor(message, status = 0) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export async function apiFetch(path, options = {}) {
+  const { body, headers = {}, ...rest } = options;
+  const init = {
+    ...rest,
+    headers: { Accept: 'application/json', ...headers },
+  };
+  if (body !== undefined) {
+    init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    if (!init.headers['Content-Type'] && !init.headers['content-type']) {
+      init.headers['Content-Type'] = 'application/json';
+    }
+  }
+
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch {
+    throw new ApiError('Cannot reach the Taskvas server. Is "taskvas start" still running?');
+  }
+
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      data && typeof data.error === 'string'
+        ? data.error
+        : `Request failed with status ${response.status}.`;
+    throw new ApiError(message, response.status);
+  }
+  return data;
+}
+
+export function getHealth() {
+  return apiFetch('/api/health');
+}
+
+export function getProjects() {
+  return apiFetch('/api/projects');
+}
+
+export function getProject(slug) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}`);
+}
+
+export function getArchives() {
+  return apiFetch('/api/archives');
+}
