@@ -81,3 +81,10 @@ export function deleteTask(slug, id) {
     method: 'DELETE',
   });
 }
+
+export function saveCanvas(slug, canvas) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/canvas`, {
+    method: 'PUT',
+    body: canvas,
+  });
+}

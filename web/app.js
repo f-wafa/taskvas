@@ -1,4 +1,4 @@
-import { createTask, deleteTask, getProject, getProjects, updateTask } from '/api.js';
+import { createTask, deleteTask, getProject, getProjects, saveCanvas, updateTask } from '/api.js';
 import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
 import { createCanvasView } from '/canvas.js';
 import {
@@ -57,7 +57,16 @@ const els = {
   taskSubmitBtn: document.getElementById('task-submit-btn'),
 };
 
-const canvasView = createCanvasView(document.getElementById('view-canvas'));
+const canvasView = createCanvasView(document.getElementById('view-canvas'), {
+  onRefresh: () => refreshProject(),
+  onSaveCanvas: async (slug, canvas) => {
+    const saved = await saveCanvas(slug, canvas);
+    if (state.detail && state.detail.project && state.detail.project.slug === slug) {
+      state.detail.canvas = saved;
+    }
+    return saved;
+  },
+});
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -749,16 +758,6 @@ function renderCanvasView() {
     return;
   }
   const { project, prototypes = [], canvas, warnings = [] } = state.detail;
-  if (prototypes.length === 0) {
-    canvasView.showMessage({
-      eyebrow: 'Canvas',
-      title: 'No prototypes yet',
-      body: 'Add a prototype at prototypes/<taskId>/<slug>/index.html in the hub project, then refresh.',
-      actionLabel: 'Refresh',
-      onAction: refreshProject,
-    });
-    return;
-  }
   canvasView.update({ slug: project.slug, project, prototypes, canvas, warnings });
 }
 

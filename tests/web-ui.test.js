@@ -6,14 +6,21 @@ import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/b
 import {
   FIT_PADDING,
   FRAME_PRESETS,
+  GRID_MAJOR_EVERY,
+  GRID_MAX_PX,
+  GRID_MIN_PX,
+  SAVE_DEBOUNCE_MS,
   ZOOM_MAX,
   ZOOM_MIN,
   autoLayoutFrames,
+  buildCanvasPayload,
+  centerViewport,
   clampZoom,
   fitBounds,
   formatZoom,
   frameSource,
   frameUrl,
+  gridMetrics,
   layoutBounds,
   panBy,
   resolveLayout,
@@ -280,6 +287,98 @@ test('canvas layout uses mobile.html when the API detects it', async (t) => {
   assert.equal(res.status, 200);
 });
 
+test('canvas grid metrics keep an adaptive cutting-mat grid aligned to the world', () => {
+  const atOne = gridMetrics({ x: 0, y: 0, zoom: 1 });
+  assert.equal(atOne.cell, 40);
+  assert.equal(atOne.major, 40 * GRID_MAJOR_EVERY);
+  assert.deepEqual(gridMetrics(), atOne);
+  assert.deepEqual(centerViewport({ width: 800, height: 600 }), { x: 400, y: 300, zoom: 1 });
+  assert.deepEqual(centerViewport({ width: 0, height: 0 }), { x: 0, y: 0, zoom: 1 });
+
+  for (const zoom of [0.1, 0.214, 0.5, 1, 1.6, 3]) {
+    const metrics = gridMetrics({ x: 0, y: 0, zoom });
+    assert.ok(metrics.cell >= GRID_MIN_PX && metrics.cell < GRID_MAX_PX, `cell at ${zoom}`);
+    assert.ok(Math.abs(metrics.major - metrics.cell * GRID_MAJOR_EVERY) < 0.002);
+  }
+
+  const x = -1234.5;
+  const y = 987.25;
+  const panned = gridMetrics({ x, y, zoom: 1.37 });
+  assert.ok(panned.offsetX >= 0 && panned.offsetX < panned.cell);
+  assert.ok(panned.offsetY >= 0 && panned.offsetY < panned.cell);
+  const cellSteps = (x - panned.offsetX) / panned.cell;
+  assert.ok(Math.abs(cellSteps - Math.round(cellSteps)) < 0.001);
+  const majorSteps = (x - panned.majorOffsetX) / panned.major;
+  assert.ok(Math.abs(majorSteps - Math.round(majorSteps)) < 0.001);
+  assert.ok(SAVE_DEBOUNCE_MS >= 200 && SAVE_DEBOUNCE_MS <= 2000);
+});
+
+test('canvas payload saves one moved prototype and preserves other entries', () => {
+  const prototype = { id: 'T-0001/login-v1', taskId: 'T-0001', slug: 'login-v1', hasMobile: true };
+  const layouts = resolveLayout(
+    [prototype],
+    { version: 1, prototypes: { [prototype.id]: { frames: { desktop: { x: 40, y: 60 } } } } }
+  );
+  layouts[0].frames[1].x = 1800;
+  const base = {
+    version: 1,
+    prototypes: { 'T-0009/other': { frames: { desktop: { x: 7, y: 8 } } } },
+  };
+  const payload = buildCanvasPayload(layouts, base, prototype.id);
+  assert.deepEqual(payload, {
+    version: 1,
+    prototypes: {
+      'T-0009/other': { frames: { desktop: { x: 7, y: 8 } } },
+      [prototype.id]: {
+        frames: {
+          desktop: { x: 40, y: 60 },
+          tablet: { x: 1800, y: 0 },
+          mobile: { x: 2440, y: 0 },
+        },
+      },
+    },
+  });
+  assert.equal(resolveLayout([prototype], payload)[0].frames[1].x, 1800);
+  assert.deepEqual(
+    buildCanvasPayload(layouts).prototypes[prototype.id],
+    payload.prototypes[prototype.id]
+  );
+  assert.deepEqual(buildCanvasPayload([], base), {
+    version: 1,
+    prototypes: { 'T-0009/other': { frames: { desktop: { x: 7, y: 8 } } } },
+  });
+});
+
+test('canvas drag payload persists through PUT canvas and survives a reload', async (t) => {
+  const { url } = await withServer(t);
+  const detail = await (await fetch(`${url}/api/projects/demo`)).json();
+  const layouts = resolveLayout(detail.prototypes, detail.canvas);
+  const prototype = layouts[0];
+  prototype.frames[0].x = 120;
+  prototype.frames[0].y = 80;
+  const payload = buildCanvasPayload(layouts, detail.canvas, prototype.id);
+  const response = await fetch(`${url}/api/projects/demo/canvas`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.deepEqual(saved.prototypes[prototype.id].frames.desktop, { x: 120, y: 80 });
+  const after = await (await fetch(`${url}/api/projects/demo`)).json();
+  const reloaded = resolveLayout(after.prototypes, after.canvas)[0];
+  assert.deepEqual(reloaded.frames[0], {
+    name: 'desktop',
+    label: 'Desktop',
+    width: 1440,
+    height: 900,
+    x: 120,
+    y: 80,
+    source: 'index.html',
+  });
+  assert.equal(reloaded.frames[1].x, 1600);
+});
+
 test('web shell is served with topbar, project selector, tabs, and read views', async (t) => {
   const { url } = await withServer(t);
 
@@ -321,6 +420,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="canvas-fit"/);
   assert.match(html, /id="canvas-message"/);
   assert.match(html, /id="canvas-hint"/);
+  assert.match(html, /id="canvas-save"/);
+  assert.match(html, /id="canvas-save-retry"/);
+  assert.match(html, /role="status"/);
   assert.match(html, /<script type="module" src="\/app\.js"><\/script>/);
   assert.match(html, /href="\/styles\.css"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
@@ -342,6 +444,11 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.canvas-overlay\s*\{/);
   assert.match(styles, /\.is-navigating\s+\.canvas-overlay/);
   assert.match(styles, /\.canvas-frame\s+iframe\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(styles, /\.canvas-frame\.is-interacting[^}]*pointer-events:\s*auto/);
+  assert.match(styles, /--grid-cell/);
+  assert.match(styles, /\.canvas-save\.is-error/);
+  assert.match(styles, /\.frame-menu-btn\s*\{/);
+  assert.match(styles, /\.canvas-message\.is-passive/);
   assert.match(styles, /@media \(max-width: 860px\)/);
 
   const app = await fetch(`${url}/app.js`);
@@ -353,7 +460,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(appSource, /from '\/task-form\.js'/);
   assert.match(appSource, /from '\/canvas\.js'/);
   assert.match(appSource, /createCanvasView/);
-  assert.match(appSource, /No prototypes yet/);
+  assert.match(appSource, /canvasView\.update/);
+  assert.match(appSource, /onSaveCanvas/);
+  assert.match(appSource, /saveCanvas/);
   assert.match(appSource, /createTask/);
   assert.match(appSource, /updateTask/);
   assert.match(appSource, /deleteTask/);
@@ -375,6 +484,8 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(apiSource, /export function createTask/);
   assert.match(apiSource, /export function updateTask/);
   assert.match(apiSource, /export function deleteTask/);
+  assert.match(apiSource, /export function saveCanvas/);
+  assert.match(apiSource, /\/canvas`/);
 
   const form = await fetch(`${url}/task-form.js`);
   assert.equal(form.status, 200);
@@ -402,4 +513,12 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(canvasSource, /allow-scripts allow-forms allow-modals allow-popups/);
   assert.match(canvasSource, /mobile\.html/);
   assert.match(canvasSource, /ResizeObserver/);
+  assert.match(canvasSource, /export function gridMetrics/);
+  assert.match(canvasSource, /export function buildCanvasPayload/);
+  assert.match(canvasSource, /export function centerViewport/);
+  assert.match(canvasSource, /is-passive/);
+  assert.match(canvasSource, /No prototypes yet/);
+  assert.match(canvasSource, /frame-menu-btn/);
+  assert.match(canvasSource, /SAVE_DEBOUNCE_MS/);
+  assert.match(canvasSource, /onSaveCanvas/);
 });

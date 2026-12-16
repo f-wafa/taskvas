@@ -95,6 +95,10 @@
               <div class="canvas-toolbar-info">
                 <span class="canvas-project" id="canvas-project"></span>
                 <span class="canvas-meta" id="canvas-meta"></span>
+                <span class="canvas-save" id="canvas-save" role="status" aria-live="polite" hidden></span>
+                <button type="button" class="canvas-retry" id="canvas-save-retry" hidden>
+                  Retry save
+                </button>
               </div>
               <div class="canvas-controls" role="group" aria-label="Canvas zoom">
                 <button type="button" class="tool-btn" id="canvas-zoom-out" aria-label="Zoom out">
@@ -124,7 +128,10 @@
               <div class="canvas-overlay" id="canvas-overlay" aria-hidden="true"></div>
               <div class="canvas-message" id="canvas-message" role="status" hidden></div>
               <p class="canvas-hint" id="canvas-hint" hidden>
-                Drag to pan · Space + drag · Ctrl/⌘ + wheel to zoom · 0 to fit
+                <span class="canvas-hint-touch">Drag to pan · Pinch or Ctrl/⌘ + wheel zoom</span>
+                <span class="canvas-hint-keys"
+                  >Space + drag · 0 fit · Drag label to move · Double-click frame to interact</span
+                >
               </p>
             </div>
           </div>

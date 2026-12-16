@@ -9,6 +9,11 @@ export const ZOOM_MAX = 3;
 export const ZOOM_STEP = 1.2;
 export const FIT_PADDING = 56;
 export const PROTOTYPE_GAP = 240;
+export const SAVE_DEBOUNCE_MS = 600;
+export const GRID_BASE = 40;
+export const GRID_MIN_PX = 16;
+export const GRID_MAX_PX = 64;
+export const GRID_MAJOR_EVERY = 5;
 
 const FRAME_GAPS = { desktop: 160, tablet: 72, mobile: 0 };
 const ROW_HEIGHT = 1024;
@@ -96,6 +101,43 @@ export function layoutBounds(layouts = []) {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+export function buildCanvasPayload(layouts = [], baseCanvas = null, prototypeId = null) {
+  const prototypes = {};
+  const base =
+    baseCanvas && baseCanvas.prototypes && typeof baseCanvas.prototypes === 'object'
+      ? baseCanvas.prototypes
+      : {};
+  const cloneFrames = (entry) => {
+    if (!entry || typeof entry !== 'object' || !entry.frames || typeof entry.frames !== 'object') {
+      return null;
+    }
+    const frames = {};
+    for (const preset of FRAME_PRESETS) {
+      const pos = entry.frames[preset.name];
+      if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+        frames[preset.name] = { x: pos.x, y: pos.y };
+      }
+    }
+    return Object.keys(frames).length ? { frames } : null;
+  };
+  for (const [id, entry] of Object.entries(base)) {
+    const clean = cloneFrames(entry);
+    if (clean) prototypes[id] = clean;
+  }
+  for (const prototype of layouts) {
+    if (!prototype || !prototype.id) continue;
+    if (prototypeId !== null && prototype.id !== prototypeId) continue;
+    const frames = {};
+    for (const frame of prototype.frames || []) {
+      if (!FRAME_PRESETS.some((preset) => preset.name === frame.name)) continue;
+      if (!Number.isFinite(frame.x) || !Number.isFinite(frame.y)) continue;
+      frames[frame.name] = { x: frame.x, y: frame.y };
+    }
+    if (Object.keys(frames).length) prototypes[prototype.id] = { frames };
+  }
+  return { version: 1, prototypes };
+}
+
 export function panBy(viewport, dx, dy) {
   return { ...viewport, x: viewport.x + dx, y: viewport.y + dy };
 }
@@ -127,39 +169,135 @@ export function fitBounds(bounds, size, padding = FIT_PADDING) {
   };
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function buildGrid() {
-  const grid = document.createElementNS(SVG_NS, 'svg');
-  grid.setAttribute('class', 'canvas-grid');
-  grid.setAttribute('aria-hidden', 'true');
-  grid.setAttribute('width', '24000');
-  grid.setAttribute('height', '24000');
-  grid.setAttribute('viewBox', '-12000 -12000 24000 24000');
-  const defs = document.createElementNS(SVG_NS, 'defs');
-  const pattern = document.createElementNS(SVG_NS, 'pattern');
-  pattern.setAttribute('id', 'canvas-grid-pattern');
-  pattern.setAttribute('width', '240');
-  pattern.setAttribute('height', '240');
-  pattern.setAttribute('patternUnits', 'userSpaceOnUse');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M 240 0 L 0 0 0 240');
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', '#1c1c20');
-  path.setAttribute('stroke-width', '2');
-  pattern.append(path);
-  defs.append(pattern);
-  const rect = document.createElementNS(SVG_NS, 'rect');
-  rect.setAttribute('x', '-12000');
-  rect.setAttribute('y', '-12000');
-  rect.setAttribute('width', '24000');
-  rect.setAttribute('height', '24000');
-  rect.setAttribute('fill', 'url(#canvas-grid-pattern)');
-  grid.append(defs, rect);
-  return grid;
+export function centerViewport(size, zoom = 1) {
+  const width = size && Number.isFinite(size.width) && size.width > 0 ? size.width : 0;
+  const height = size && Number.isFinite(size.height) && size.height > 0 ? size.height : 0;
+  return { x: width / 2, y: height / 2, zoom: clampZoom(zoom) };
 }
 
-export function createCanvasView(root, { onRefresh } = {}) {
+function round3(value) {
+  return Math.round(value * 1000) / 1000;
+}
+
+function wrap(value, size) {
+  if (!Number.isFinite(size) || size <= 0) return 0;
+  return round3(((value % size) + size) % size);
+}
+
+export function gridMetrics(viewport) {
+  const zoom =
+    viewport && Number.isFinite(viewport.zoom) && viewport.zoom > 0 ? viewport.zoom : 1;
+  const x = viewport && Number.isFinite(viewport.x) ? viewport.x : 0;
+  const y = viewport && Number.isFinite(viewport.y) ? viewport.y : 0;
+  let cellWorld = GRID_BASE;
+  let guard = 0;
+  while (cellWorld * zoom < GRID_MIN_PX && guard < 60) {
+    cellWorld *= 2;
+    guard += 1;
+  }
+  while (cellWorld * zoom >= GRID_MAX_PX && guard < 120) {
+    cellWorld /= 2;
+    guard += 1;
+  }
+  const cell = round3(cellWorld * zoom);
+  const major = round3(cell * GRID_MAJOR_EVERY);
+  return {
+    cellWorld,
+    cell,
+    major,
+    offsetX: wrap(x, cell),
+    offsetY: wrap(y, cell),
+    majorOffsetX: wrap(x, major),
+    majorOffsetY: wrap(y, major),
+  };
+}
+
+function buildLabel(prototype, frame, frameEl, slug, handlers) {
+  const label = document.createElement('div');
+  label.className = 'canvas-frame-label';
+  label.dataset.prototype = prototype.id;
+  label.dataset.frame = frame.name;
+  label.tabIndex = 0;
+  label.setAttribute('role', 'group');
+  label.title = `${prototype.id} — ${frame.label} (${frame.source}). Drag to move, or use arrow keys.`;
+  label.setAttribute(
+    'aria-label',
+    `${prototype.id} ${frame.label} frame, ${frame.source}. Drag or use arrow keys to move.`
+  );
+
+  const idSpan = document.createElement('span');
+  idSpan.className = 'frame-label-id';
+  idSpan.textContent = prototype.id;
+  const viewSpan = document.createElement('span');
+  viewSpan.className = 'frame-label-view';
+  viewSpan.textContent = frame.label;
+  const sourceSpan = document.createElement('span');
+  sourceSpan.className = `frame-label-src${frame.source === 'mobile.html' ? ' is-mobile-source' : ''}`;
+  sourceSpan.textContent = frame.source;
+
+  const key = `${prototype.id}/${frame.name}`;
+  const menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.className = 'frame-menu-btn';
+  menuBtn.textContent = '⋯';
+  menuBtn.setAttribute('aria-haspopup', 'true');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  menuBtn.setAttribute('aria-label', `Frame actions for ${prototype.id} ${frame.label}`);
+  menuBtn.title = 'Frame actions';
+
+  const menu = document.createElement('div');
+  menu.className = 'canvas-frame-menu';
+  menu.hidden = true;
+  menu.setAttribute('role', 'group');
+  menu.setAttribute('aria-label', `Frame actions for ${prototype.id} ${frame.label}`);
+
+  const interactItem = document.createElement('button');
+  interactItem.type = 'button';
+  interactItem.className = 'frame-menu-item frame-interact-item';
+  interactItem.textContent = 'Interact';
+  interactItem.dataset.action = 'interact';
+
+  const reloadItem = document.createElement('button');
+  reloadItem.type = 'button';
+  reloadItem.className = 'frame-menu-item frame-reload-item';
+  reloadItem.textContent = 'Reload frame';
+  reloadItem.dataset.action = 'reload';
+
+  const openItem = document.createElement('a');
+  openItem.className = 'frame-menu-item frame-open-item';
+  openItem.href = frameUrl(slug, prototype, frame.name);
+  openItem.target = '_blank';
+  openItem.rel = 'noopener noreferrer';
+  openItem.draggable = false;
+  openItem.textContent = 'Open in new tab';
+  openItem.dataset.action = 'open';
+
+  menu.append(interactItem, reloadItem, openItem);
+
+  interactItem.addEventListener('click', () => {
+    handlers.closeMenu({ focusTrigger: true });
+    handlers.toggleInteract(prototype.id, frame.name);
+  });
+  reloadItem.addEventListener('click', () => {
+    handlers.closeMenu({ focusTrigger: true });
+    handlers.reloadFrame(prototype.id, frame.name);
+  });
+  openItem.addEventListener('click', () => {
+    handlers.closeMenu({ focusTrigger: true });
+  });
+  menuBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    handlers.toggleMenu(key, frameEl, menuBtn, menu);
+  });
+  label.addEventListener('pointerdown', (event) => {
+    handlers.startFrameDrag(event, prototype.id, frame.name);
+  });
+
+  label.append(idSpan, viewSpan, sourceSpan, menuBtn, menu);
+  return label;
+}
+
+export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   if (!root) return null;
   const stage = root.querySelector('#canvas-stage');
   const world = root.querySelector('#canvas-world');
@@ -170,21 +308,32 @@ export function createCanvasView(root, { onRefresh } = {}) {
   const zoomInBtn = root.querySelector('#canvas-zoom-in');
   const zoomOutBtn = root.querySelector('#canvas-zoom-out');
   const fitBtn = root.querySelector('#canvas-fit');
+  const saveEl = root.querySelector('#canvas-save');
+  const saveRetryBtn = root.querySelector('#canvas-save-retry');
   const messageEl = root.querySelector('#canvas-message');
   const hintEl = root.querySelector('#canvas-hint');
   if (!stage || !world) return null;
 
   let slug = null;
   let layouts = [];
+  let localCanvas = buildCanvasPayload([], null);
   let viewport = { x: 0, y: 0, zoom: 1 };
   let active = false;
+  let ready = false;
   let fitted = false;
   let touched = false;
   let projectKey = '';
   let navigatingTimer = null;
   let drag = null;
+  let frameDrag = null;
   let pinch = null;
   let spaceDown = false;
+  let interacting = null;
+  let openMenu = null;
+  let pendingSave = null;
+  let saving = false;
+  let saveTimer = null;
+  let savedClearTimer = null;
   const pointers = new Map();
   const frameEls = new Map();
 
@@ -192,11 +341,97 @@ export function createCanvasView(root, { onRefresh } = {}) {
     world.style.transform = `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`;
     world.style.setProperty('--inv-zoom', String(1 / viewport.zoom));
     world.style.setProperty('--canvas-zoom', String(viewport.zoom));
+    const grid = gridMetrics(viewport);
+    stage.style.setProperty('--grid-cell', `${grid.cell}px`);
+    stage.style.setProperty('--grid-major', `${grid.major}px`);
+    stage.style.setProperty('--grid-ox', `${grid.offsetX}px`);
+    stage.style.setProperty('--grid-oy', `${grid.offsetY}px`);
+    stage.style.setProperty('--grid-major-ox', `${grid.majorOffsetX}px`);
+    stage.style.setProperty('--grid-major-oy', `${grid.majorOffsetY}px`);
     if (zoomResetBtn) {
       const text = formatZoom(viewport.zoom);
       zoomResetBtn.textContent = text;
       zoomResetBtn.setAttribute('aria-label', `Zoom ${text}. Reset to 100%`);
     }
+  }
+
+  function setSaveState(state, detail = '') {
+    if (savedClearTimer) {
+      clearTimeout(savedClearTimer);
+      savedClearTimer = null;
+    }
+    if (!saveEl) return;
+    saveEl.classList.toggle('is-saving', state === 'saving');
+    saveEl.classList.toggle('is-saved', state === 'saved');
+    saveEl.classList.toggle('is-error', state === 'error');
+    if (saveRetryBtn) saveRetryBtn.hidden = state !== 'error';
+    if (state === 'idle') {
+      saveEl.hidden = true;
+      saveEl.textContent = '';
+      saveEl.title = '';
+      return;
+    }
+    saveEl.hidden = false;
+    saveEl.textContent =
+      state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : 'Save failed';
+    saveEl.title = detail || (state === 'error' ? 'Could not save canvas.json.' : '');
+    if (state === 'saved') {
+      savedClearTimer = setTimeout(() => {
+        savedClearTimer = null;
+        setSaveState('idle');
+      }, 2000);
+    }
+  }
+
+  async function runSave() {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (saving) return;
+    if (!pendingSave || !onSaveCanvas) return;
+    const payload = pendingSave;
+    pendingSave = null;
+    saving = true;
+    if (payload.slug === slug) setSaveState('saving');
+    try {
+      const saved = await onSaveCanvas(payload.slug, payload.canvas);
+      saving = false;
+      if (payload.slug === slug) {
+        if (!pendingSave) localCanvas = buildCanvasPayload([], saved);
+        setSaveState(pendingSave ? 'saving' : 'saved');
+      }
+      if (pendingSave) runSave();
+    } catch (error) {
+      saving = false;
+      if (payload.slug === slug) {
+        if (!pendingSave) pendingSave = payload;
+        setSaveState('error', error && error.message ? error.message : 'Could not save canvas.');
+      }
+    }
+  }
+
+  function flushPendingNow() {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (pendingSave) runSave();
+  }
+
+  function queueSave(prototypeId) {
+    if (!slug) return;
+    pendingSave = {
+      slug,
+      canvas: buildCanvasPayload(layouts, localCanvas, prototypeId),
+    };
+    localCanvas = pendingSave.canvas;
+    setSaveState('saving');
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      runSave();
+    }, SAVE_DEBOUNCE_MS);
   }
 
   function markNavigating() {
@@ -211,17 +446,215 @@ export function createCanvasView(root, { onRefresh } = {}) {
     if (navigatingTimer) clearTimeout(navigatingTimer);
     navigatingTimer = setTimeout(() => {
       navigatingTimer = null;
-      if (!drag && !pinch) stage.classList.remove('is-navigating');
+      if (!drag && !pinch && !frameDrag) stage.classList.remove('is-navigating');
     }, 140);
   }
 
+  function closeFrameMenu({ focusTrigger = false } = {}) {
+    if (!openMenu) return;
+    const { frameEl, btn, menu } = openMenu;
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    frameEl.classList.remove('is-menu-open');
+    openMenu = null;
+    if (focusTrigger) btn.focus({ preventScroll: true });
+  }
+
+  function toggleFrameMenu(key, frameEl, btn, menu) {
+    if (openMenu && openMenu.key === key) {
+      closeFrameMenu();
+      return;
+    }
+    closeFrameMenu();
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    frameEl.classList.add('is-menu-open');
+    openMenu = { key, frameEl, btn, menu };
+  }
+
+  function onDocumentPointerDown(event) {
+    if (!openMenu) return;
+    const target = event.target;
+    if (target instanceof Node && (openMenu.menu.contains(target) || openMenu.btn.contains(target))) {
+      return;
+    }
+    closeFrameMenu();
+  }
+
+  function syncInteractUi(frameEl, isActive) {
+    if (!frameEl) return;
+    frameEl.classList.toggle('is-interacting', isActive);
+    const iframe = frameEl.querySelector('iframe');
+    if (iframe) iframe.tabIndex = isActive ? 0 : -1;
+    const item = frameEl.querySelector('.frame-interact-item');
+    if (item) {
+      item.textContent = isActive ? 'Done' : 'Interact';
+      item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    }
+  }
+
+  function setInteract(prototypeId, frameName, on) {
+    const key = `${prototypeId}/${frameName}`;
+    if (on) {
+      if (interacting && interacting.key === key) return;
+      if (interacting) syncInteractUi(frameEls.get(interacting.key), false);
+      const el = frameEls.get(key);
+      if (!el) return;
+      interacting = { key, prototypeId, frameName };
+      syncInteractUi(el, true);
+      stage.classList.add('has-interaction');
+    } else {
+      if (interacting) syncInteractUi(frameEls.get(interacting.key), false);
+      interacting = null;
+      stage.classList.remove('has-interaction');
+    }
+  }
+
+  function toggleInteract(prototypeId, frameName) {
+    const key = `${prototypeId}/${frameName}`;
+    setInteract(prototypeId, frameName, !(interacting && interacting.key === key));
+  }
+
+  function reloadFrame(prototypeId, frameName) {
+    if (!slug) return;
+    const prototype = layouts.find((entry) => entry.id === prototypeId);
+    const el = frameEls.get(`${prototypeId}/${frameName}`);
+    if (!prototype || !el) return;
+    const iframe = el.querySelector('iframe');
+    if (!iframe) return;
+    el.classList.add('is-reloading');
+    if (el._reloadTimer) clearTimeout(el._reloadTimer);
+    el._reloadTimer = setTimeout(() => {
+      el._reloadTimer = null;
+      el.classList.remove('is-reloading');
+    }, 4000);
+    iframe.src = frameUrl(slug, prototype, frameName);
+  }
+
+  function locateFrame(prototypeId, frameName) {
+    for (const prototype of layouts) {
+      if (prototype.id !== prototypeId) continue;
+      const frame = (prototype.frames || []).find((entry) => entry.name === frameName);
+      if (frame) return { prototype, frame };
+    }
+    return null;
+  }
+
+  function applyFramePosition(prototypeId, frameName, x, y) {
+    const found = locateFrame(prototypeId, frameName);
+    if (!found) return false;
+    found.frame.x = x;
+    found.frame.y = y;
+    const el = frameEls.get(`${prototypeId}/${frameName}`);
+    if (el) {
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+    }
+    return true;
+  }
+
+  function onFramePointerMove(event) {
+    if (!frameDrag || event.pointerId !== frameDrag.pointerId) return;
+    const dx = (event.clientX - frameDrag.startX) / viewport.zoom;
+    const dy = (event.clientY - frameDrag.startY) / viewport.zoom;
+    const x = Math.round(frameDrag.origX + dx);
+    const y = Math.round(frameDrag.origY + dy);
+    if (x === frameDrag.lastX && y === frameDrag.lastY) return;
+    frameDrag.lastX = x;
+    frameDrag.lastY = y;
+    frameDrag.moved = true;
+    applyFramePosition(frameDrag.prototypeId, frameDrag.frameName, x, y);
+    event.preventDefault();
+  }
+
+  function detachFrameDrag() {
+    if (!frameDrag) return null;
+    const current = frameDrag;
+    frameDrag = null;
+    window.removeEventListener('pointermove', onFramePointerMove);
+    window.removeEventListener('pointerup', onFramePointerEnd);
+    window.removeEventListener('pointercancel', onFramePointerEnd);
+    const el = frameEls.get(`${current.prototypeId}/${current.frameName}`);
+    if (el) el.classList.remove('is-dragging');
+    if (current.label) current.label.classList.remove('is-grabbing');
+    stage.classList.remove('is-dragging-frame');
+    return current;
+  }
+
+  function onFramePointerEnd(event) {
+    if (!frameDrag || event.pointerId !== frameDrag.pointerId) return;
+    const ended = detachFrameDrag();
+    releaseNavigatingSoon();
+    if (ended && ended.moved) queueSave(ended.prototypeId);
+  }
+
+  function cancelFrameDrag() {
+    if (!frameDrag) return;
+    const cancelled = detachFrameDrag();
+    if (cancelled && cancelled.moved) {
+      applyFramePosition(cancelled.prototypeId, cancelled.frameName, cancelled.origX, cancelled.origY);
+    }
+    releaseNavigatingSoon();
+  }
+
+  function startFrameDrag(event, prototypeId, frameName) {
+    if (!active || !ready || spaceDown) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea, .canvas-frame-menu')
+    ) {
+      return;
+    }
+    if (frameDrag) return;
+    const found = locateFrame(prototypeId, frameName);
+    const el = frameEls.get(`${prototypeId}/${frameName}`);
+    if (!found || !el) return;
+    closeFrameMenu();
+    const label = el.querySelector('.canvas-frame-label');
+    frameDrag = {
+      pointerId: event.pointerId,
+      prototypeId,
+      frameName,
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: found.frame.x,
+      origY: found.frame.y,
+      lastX: found.frame.x,
+      lastY: found.frame.y,
+      moved: false,
+      label,
+    };
+    el.classList.add('is-dragging');
+    if (label) label.classList.add('is-grabbing');
+    stage.classList.add('is-dragging-frame');
+    markNavigating();
+    window.addEventListener('pointermove', onFramePointerMove);
+    window.addEventListener('pointerup', onFramePointerEnd);
+    window.addEventListener('pointercancel', onFramePointerEnd);
+    if (label) label.focus({ preventScroll: true });
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function nudgeFrame(prototypeId, frameName, dx, dy) {
+    const found = locateFrame(prototypeId, frameName);
+    if (!found) return;
+    if (!applyFramePosition(prototypeId, frameName, found.frame.x + dx, found.frame.y + dy)) {
+      return;
+    }
+    queueSave(prototypeId);
+  }
+
   function fitToContent() {
-    const bounds = layoutBounds(layouts);
-    if (!active || !bounds) return;
+    if (!active || !ready) return;
     const rect = stage.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
     const padding = rect.width < 700 ? 28 : FIT_PADDING;
-    viewport = fitBounds(bounds, { width: rect.width, height: rect.height }, padding);
+    const bounds = layoutBounds(layouts);
+    viewport = bounds
+      ? fitBounds(bounds, { width: rect.width, height: rect.height }, padding)
+      : centerViewport({ width: rect.width, height: rect.height });
     fitted = true;
     touched = false;
     applyViewport();
@@ -243,10 +676,18 @@ export function createCanvasView(root, { onRefresh } = {}) {
   }
 
   function renderWorld() {
+    closeFrameMenu();
     world.replaceChildren();
     frameEls.clear();
     if (layouts.length === 0) return;
-    world.append(buildGrid());
+
+    const handlers = {
+      closeMenu: closeFrameMenu,
+      toggleMenu: toggleFrameMenu,
+      toggleInteract,
+      reloadFrame,
+      startFrameDrag,
+    };
 
     for (const prototype of layouts) {
       for (const frame of prototype.frames) {
@@ -265,22 +706,11 @@ export function createCanvasView(root, { onRefresh } = {}) {
           `${prototype.id} ${frame.label} frame from ${frame.source}`
         );
 
-        const label = document.createElement('div');
-        label.className = 'canvas-frame-label';
-        label.title = `${prototype.id} — ${frame.label} (${frame.source})`;
-        const idSpan = document.createElement('span');
-        idSpan.className = 'frame-label-id';
-        idSpan.textContent = prototype.id;
-        const viewSpan = document.createElement('span');
-        viewSpan.className = 'frame-label-view';
-        viewSpan.textContent = frame.label;
-        const sourceSpan = document.createElement('span');
-        sourceSpan.className = `frame-label-src${frame.source === 'mobile.html' ? ' is-mobile-source' : ''}`;
-        sourceSpan.textContent = frame.source;
-        label.append(idSpan, viewSpan, sourceSpan);
+        const label = buildLabel(prototype, frame, frameEl, slug, handlers);
 
         const view = document.createElement('div');
         view.className = 'canvas-frame-view';
+        view.title = 'Double-click to interact';
         const iframe = document.createElement('iframe');
         iframe.src = frameUrl(slug, prototype, frame.name);
         iframe.title = `${prototype.id} ${frame.label} (${frame.source})`;
@@ -289,7 +719,19 @@ export function createCanvasView(root, { onRefresh } = {}) {
         iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
         iframe.setAttribute('loading', 'lazy');
         iframe.setAttribute('tabindex', '-1');
+        iframe.addEventListener('load', () => {
+          frameEl.classList.remove('is-reloading');
+          if (frameEl._reloadTimer) {
+            clearTimeout(frameEl._reloadTimer);
+            frameEl._reloadTimer = null;
+          }
+        });
         view.append(iframe);
+        view.addEventListener('dblclick', (event) => {
+          if (!active || !ready || spaceDown) return;
+          event.preventDefault();
+          setInteract(prototype.id, frame.name, true);
+        });
 
         frameEl.append(label, view);
         world.append(frameEl);
@@ -298,20 +740,7 @@ export function createCanvasView(root, { onRefresh } = {}) {
     }
   }
 
-  function showMessage(spec = {}) {
-    slug = null;
-    layouts = [];
-    projectKey = '';
-    frameEls.clear();
-    world.replaceChildren();
-    if (toolbar) toolbar.hidden = true;
-    if (hintEl) hintEl.hidden = true;
-    stage.classList.remove('is-navigating', 'is-panning', 'is-space');
-    fitted = false;
-    touched = false;
-    if (!messageEl) return;
-    messageEl.replaceChildren();
-    messageEl.hidden = false;
+  function buildMessagePanel(spec) {
     const panel = document.createElement('div');
     panel.className = 'canvas-message-panel';
     if (spec.eyebrow) {
@@ -341,25 +770,74 @@ export function createCanvasView(root, { onRefresh } = {}) {
       button.type = 'button';
       button.className = 'btn';
       button.textContent = spec.actionLabel;
-      button.addEventListener('click', () => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
         if (spec.onAction) spec.onAction();
         else if (onRefresh) onRefresh();
       });
       panel.append(button);
     }
-    messageEl.append(panel);
+    return panel;
+  }
+
+  function showPassiveMessage(spec) {
+    if (!messageEl) return;
+    messageEl.replaceChildren();
+    messageEl.hidden = false;
+    messageEl.classList.add('is-passive');
+    messageEl.append(buildMessagePanel(spec));
+  }
+
+  function hideMessage() {
+    if (!messageEl) return;
+    messageEl.hidden = true;
+    messageEl.classList.remove('is-passive');
+    messageEl.replaceChildren();
+  }
+
+  function showMessage(spec = {}) {
+    slug = null;
+    ready = false;
+    layouts = [];
+    projectKey = '';
+    frameEls.clear();
+    if (interacting) {
+      interacting = null;
+      stage.classList.remove('has-interaction');
+    }
+    cancelFrameDrag();
+    closeFrameMenu();
+    world.replaceChildren();
+    if (toolbar) toolbar.hidden = true;
+    if (hintEl) hintEl.hidden = true;
+    stage.classList.remove('is-navigating', 'is-panning', 'is-space');
+    fitted = false;
+    touched = false;
+    if (!messageEl) return;
+    messageEl.replaceChildren();
+    messageEl.hidden = false;
+    messageEl.classList.remove('is-passive');
+    messageEl.append(buildMessagePanel(spec));
   }
 
   function update(data = {}) {
-    slug = data.slug;
+    const nextSlug = data.slug;
     const prototypes = Array.isArray(data.prototypes) ? data.prototypes : [];
-    layouts = resolveLayout(prototypes, data.canvas);
-    if (messageEl) {
-      messageEl.hidden = true;
-      messageEl.replaceChildren();
+    const slugChanged = nextSlug !== slug;
+    if (slug && slugChanged) {
+      flushPendingNow();
+      setSaveState('idle');
+      if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
+      cancelFrameDrag();
+      closeFrameMenu();
     }
-    if (toolbar) toolbar.hidden = false;
-    if (hintEl) hintEl.hidden = false;
+    slug = nextSlug;
+    ready = true;
+    const dirty = Boolean(pendingSave || saving);
+    if (slugChanged || !dirty) {
+      localCanvas = buildCanvasPayload([], data.canvas);
+    }
+    layouts = resolveLayout(prototypes, localCanvas);
 
     if (projectLabel) {
       const name =
@@ -379,16 +857,35 @@ export function createCanvasView(root, { onRefresh } = {}) {
       fitted = false;
       touched = false;
       viewport = { x: 0, y: 0, zoom: 1 };
+      if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
+      cancelFrameDrag();
       renderWorld();
     } else {
       syncFramePositions();
+      if (interacting && !frameEls.has(interacting.key)) {
+        setInteract(interacting.prototypeId, interacting.frameName, false);
+      }
     }
+
+    if (layouts.length === 0) {
+      showPassiveMessage({
+        eyebrow: 'Canvas',
+        title: 'No prototypes yet',
+        body: 'This canvas is ready to pan and zoom. Add a prototype at:',
+        code: 'prototypes/<taskId>/<slug>/index.html',
+        actionLabel: 'Refresh',
+      });
+    } else {
+      hideMessage();
+    }
+    if (toolbar) toolbar.hidden = false;
+    if (hintEl) hintEl.hidden = false;
     applyViewport();
 
     if (active) {
       if (!fitted) {
         requestAnimationFrame(() => {
-          if (active && !fitted) fitToContent();
+          if (active && ready && !fitted) fitToContent();
         });
       } else if (!touched) {
         fitToContent();
@@ -400,9 +897,9 @@ export function createCanvasView(root, { onRefresh } = {}) {
     active = Boolean(next);
     document.body.classList.toggle('is-canvas', active);
     if (active) {
-      if (!fitted) {
+      if (ready && !fitted) {
         requestAnimationFrame(() => {
-          if (active && !fitted) fitToContent();
+          if (active && ready && !fitted) fitToContent();
         });
       } else {
         applyViewport();
@@ -413,6 +910,9 @@ export function createCanvasView(root, { onRefresh } = {}) {
       drag = null;
       pinch = null;
       pointers.clear();
+      cancelFrameDrag();
+      closeFrameMenu();
+      if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
     }
   }
 
@@ -422,7 +922,7 @@ export function createCanvasView(root, { onRefresh } = {}) {
   }
 
   function zoomBy(factor, point) {
-    if (!layouts.length) return;
+    if (!active || !ready) return;
     const rect = stage.getBoundingClientRect();
     const anchor = point || { x: rect.width / 2, y: rect.height / 2 };
     const nextZoom = clampZoom(viewport.zoom * factor);
@@ -434,7 +934,7 @@ export function createCanvasView(root, { onRefresh } = {}) {
   }
 
   function resetZoom() {
-    if (!layouts.length) return;
+    if (!active || !ready) return;
     const rect = stage.getBoundingClientRect();
     const anchor = { x: rect.width / 2, y: rect.height / 2 };
     viewport = zoomAt(viewport, anchor, 1);
@@ -447,9 +947,21 @@ export function createCanvasView(root, { onRefresh } = {}) {
     return !(target instanceof Element && target.closest('.canvas-frame'));
   }
 
+  function isInteractiveTarget(target) {
+    return (
+      target instanceof Element &&
+      Boolean(
+        target.closest(
+          'button, a, input, select, textarea, [contenteditable="true"], .canvas-frame-menu'
+        )
+      )
+    );
+  }
+
   function onPointerDown(event) {
-    if (!active || layouts.length === 0) return;
+    if (!active || !ready) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (isInteractiveTarget(event.target)) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
     if (pointers.size === 2) {
@@ -554,8 +1066,9 @@ export function createCanvasView(root, { onRefresh } = {}) {
   }
 
   function onWheel(event) {
-    if (!active || layouts.length === 0) return;
+    if (!active || !ready) return;
     event.preventDefault();
+    closeFrameMenu();
     const point = stagePoint(event);
     if (event.ctrlKey || event.metaKey) {
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
@@ -584,9 +1097,53 @@ export function createCanvasView(root, { onRefresh } = {}) {
   }
 
   function onKeyDown(event) {
-    if (!active || layouts.length === 0) return;
+    if (!active || !ready) return;
     if (isTypingTarget(event.target)) return;
+
+    if (event.key === 'Escape') {
+      if (openMenu) {
+        event.preventDefault();
+        closeFrameMenu({ focusTrigger: true });
+        return;
+      }
+      if (frameDrag) {
+        event.preventDefault();
+        cancelFrameDrag();
+        return;
+      }
+      if (interacting) {
+        event.preventDefault();
+        setInteract(interacting.prototypeId, interacting.frameName, false);
+        stage.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    const label =
+      event.target instanceof Element && !openMenu
+        ? event.target.closest('.canvas-frame-label')
+        : null;
+    if (label) {
+      const vectors = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+      };
+      const vector = vectors[event.key];
+      if (vector) {
+        event.preventDefault();
+        const step = event.shiftKey ? 100 : 10;
+        nudgeFrame(
+          label.dataset.prototype,
+          label.dataset.frame,
+          vector[0] * step,
+          vector[1] * step
+        );
+        return;
+      }
+    }
 
     if (event.code === 'Space' || event.key === ' ') {
       if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) {
@@ -629,17 +1186,39 @@ export function createCanvasView(root, { onRefresh } = {}) {
     drag = null;
     pinch = null;
     pointers.clear();
+    cancelFrameDrag();
+    closeFrameMenu();
     stage.classList.remove('is-space', 'is-panning', 'is-navigating');
+  }
+
+  function onPageHide() {
+    if (!pendingSave || !onSaveCanvas) return;
+    const payload = pendingSave;
+    pendingSave = null;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    try {
+      const result = onSaveCanvas(payload.slug, payload.canvas);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch {
+      // Best-effort flush while the page unloads.
+    }
   }
 
   const handleZoomIn = () => zoomBy(ZOOM_STEP);
   const handleZoomOut = () => zoomBy(1 / ZOOM_STEP);
   const handleZoomReset = () => resetZoom();
   const handleFit = () => fitToContent();
+  const handleRetrySave = () => {
+    if (pendingSave && !saving) runSave();
+  };
   zoomInBtn?.addEventListener('click', handleZoomIn);
   zoomOutBtn?.addEventListener('click', handleZoomOut);
   zoomResetBtn?.addEventListener('click', handleZoomReset);
   fitBtn?.addEventListener('click', handleFit);
+  saveRetryBtn?.addEventListener('click', handleRetrySave);
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
   stage.addEventListener('pointerup', endPointer);
@@ -648,14 +1227,16 @@ export function createCanvasView(root, { onRefresh } = {}) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('pointerdown', onDocumentPointerDown, true);
 
   let resizeObserver = null;
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
-      if (!active) return;
+      if (!active || !ready) return;
       const rect = stage.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
-      if (layouts.length > 0 && (!fitted || !touched)) fitToContent();
+      if (!fitted || !touched) fitToContent();
     });
     resizeObserver.observe(stage);
   }
@@ -670,14 +1251,20 @@ export function createCanvasView(root, { onRefresh } = {}) {
     getViewport: () => ({ ...viewport }),
     destroy() {
       if (navigatingTimer) clearTimeout(navigatingTimer);
+      if (saveTimer) clearTimeout(saveTimer);
+      if (savedClearTimer) clearTimeout(savedClearTimer);
+      detachFrameDrag();
       if (resizeObserver) resizeObserver.disconnect();
       zoomInBtn?.removeEventListener('click', handleZoomIn);
       zoomOutBtn?.removeEventListener('click', handleZoomOut);
       zoomResetBtn?.removeEventListener('click', handleZoomReset);
       fitBtn?.removeEventListener('click', handleFit);
+      saveRetryBtn?.removeEventListener('click', handleRetrySave);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
       stage.removeEventListener('pointerdown', onPointerDown);
       stage.removeEventListener('pointermove', onPointerMove);
       stage.removeEventListener('pointerup', endPointer);
