@@ -2,6 +2,7 @@ import { resolveHubDir } from './hub.js';
 import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } from './projects.js';
 import { addTask, listTasks, updateTask } from './tasks.js';
 import { archiveProject, listArchives, restoreArchive } from './archive.js';
+import { doctorHub } from './doctor.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
@@ -19,6 +20,7 @@ Commands:
   archive [<slug>] [--note <text>]                            Archive a project to a zip (default: project linked to cwd)
   archive list                                                List archives in the hub
   restore <slug|path.zip> [--force]                           Restore an archive into an active project
+  doctor                                                      Check hub integrity (links, tasks, prototypes, archives)
   help                                                        Show this help
 
 Options:
@@ -236,16 +238,38 @@ function archiveCommand(args, { hubDir, cwd, out, err }) {
     `Tasks: ${result.manifest.counts.tasks} (${result.manifest.counts.done} done), ` +
       `prototypes: ${result.manifest.counts.prototypes}`
   );
+  if (result.snapshot && !result.snapshot.ok) {
+    err(`Warning: hub snapshot failed: ${result.snapshot.error}`);
+  }
   return 0;
 }
 
-function restoreCommand(args, { hubDir, out }) {
+function restoreCommand(args, { hubDir, out, err }) {
   const { positionals, flags } = parseCommandArgs(args, { force: 'boolean' });
   if (positionals.length !== 1) {
     throw new Error('Usage: taskvas restore <slug|path.zip> [--force]');
   }
   const result = restoreArchive(hubDir, positionals[0], { force: Boolean(flags.force) });
   out(`Restored "${result.slug}" -> ${result.dir}`);
+  if (result.snapshot && !result.snapshot.ok) {
+    err(`Warning: hub snapshot failed: ${result.snapshot.error}`);
+  }
+  return 0;
+}
+
+function doctorCommand(args, { hubDir, out }) {
+  const { positionals } = parseCommandArgs(args, {});
+  if (positionals.length > 0) throw new Error('"doctor" does not take arguments.');
+  const report = doctorHub(hubDir);
+  out(`Hub: ${hubDir}`);
+  if (report.ok) {
+    out('No issues found.');
+    return 0;
+  }
+  out(`Found ${report.issues.length} issue(s):`);
+  for (const issue of report.issues) {
+    out(`  [${issue.code}] ${issue.message}`);
+  }
   return 0;
 }
 
@@ -274,7 +298,8 @@ export async function main(argv, io = {}) {
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
     if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
-    if (command === 'restore') return restoreCommand(args, { hubDir, out });
+    if (command === 'restore') return restoreCommand(args, { hubDir, out, err });
+    if (command === 'doctor') return doctorCommand(args, { hubDir, out });
 
     throw new Error(`Unknown command "${command}". Run "taskvas help".`);
   } catch (error) {

@@ -10,6 +10,7 @@ import {
   writeLinks,
 } from './hub.js';
 import { readProject } from './projects.js';
+import { snapshotHub } from './snapshot.js';
 
 export const ARCHIVE_FORMAT = 1;
 
@@ -193,7 +194,7 @@ function writeExclusive(tmp, dest, data) {
 export function archiveProject(
   hubDir,
   slug,
-  { note = '', now = new Date(), verifyArchive = verifyArchiveFile } = {}
+  { note = '', now = new Date(), verifyArchive = verifyArchiveFile, snapshot = snapshotHub } = {}
 ) {
   ensureHub(hubDir);
   const project = readProject(hubDir, slug);
@@ -209,6 +210,7 @@ export function archiveProject(
     counts,
     files,
   });
+  const snapshotResult = snapshot(hubDir, `pre-archive ${slug}`, { now });
 
   const zipEntries = {
     'archive.json': strToU8(`${JSON.stringify(manifest, null, 2)}\n`),
@@ -259,6 +261,7 @@ export function archiveProject(
     file: relativeFile,
     path: finalPath,
     manifest,
+    snapshot: snapshotResult,
   };
 }
 
@@ -331,7 +334,11 @@ export function resolveArchiveTarget(hubDir, target) {
   return { path: matches[0].path, file: matches[0].file };
 }
 
-export function restoreArchive(hubDir, target, { force = false } = {}) {
+export function restoreArchive(
+  hubDir,
+  target,
+  { force = false, now = new Date(), snapshot = snapshotHub } = {}
+) {
   ensureHub(hubDir);
   const resolved = resolveArchiveTarget(hubDir, target);
   const { manifest, entries } = parseArchiveBuffer(fs.readFileSync(resolved.path), resolved.file || resolved.path);
@@ -351,6 +358,7 @@ export function restoreArchive(hubDir, target, { force = false } = {}) {
     throw error;
   }
 
+  const snapshotResult = snapshot(hubDir, `pre-restore ${slug}`, { now });
   const staging = fs.mkdtempSync(path.join(hubDir, '.restore-'));
   try {
     for (const file of manifest.files) {
@@ -374,5 +382,6 @@ export function restoreArchive(hubDir, target, { force = false } = {}) {
     dir: targetDir,
     archive: resolved.file,
     manifest,
+    snapshot: snapshotResult,
   };
 }
