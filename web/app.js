@@ -1,5 +1,11 @@
-import { getProject, getProjects } from '/api.js';
+import { createTask, deleteTask, getProject, getProjects, updateTask } from '/api.js';
 import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
+import {
+  buildCreatePayload,
+  buildUpdatePayload,
+  taskFormValues,
+  validateTaskForm,
+} from '/task-form.js';
 
 const TABS = ['board', 'canvas', 'archive'];
 const STORAGE_KEY = 'taskvas.project';
@@ -12,6 +18,8 @@ const state = {
   loading: false,
   error: null,
   requestSeq: 0,
+  editor: null,
+  mutating: false,
 };
 
 const els = {
@@ -25,6 +33,28 @@ const els = {
   board: document.getElementById('board'),
   sheetStrip: document.getElementById('sheet-strip'),
   canvasProject: document.getElementById('canvas-project'),
+  taskDialog: document.getElementById('task-dialog'),
+  taskForm: document.getElementById('task-form'),
+  taskDialogKicker: document.getElementById('task-dialog-kicker'),
+  taskDialogTitle: document.getElementById('task-dialog-title'),
+  taskDialogError: document.getElementById('task-dialog-error'),
+  taskDialogClose: document.getElementById('task-dialog-close'),
+  taskTitle: document.getElementById('task-title'),
+  taskTitleError: document.getElementById('task-title-error'),
+  taskDescription: document.getElementById('task-description'),
+  taskStatusField: document.getElementById('task-status-field'),
+  taskStatus: document.getElementById('task-status'),
+  taskPriority: document.getElementById('task-priority'),
+  taskTags: document.getElementById('task-tags'),
+  taskTagsError: document.getElementById('task-tags-error'),
+  taskDeleteConfirm: document.getElementById('task-delete-confirm'),
+  taskDeleteId: document.getElementById('task-delete-id'),
+  taskDeleteBtn: document.getElementById('task-delete-btn'),
+  taskDeleteCancel: document.getElementById('task-delete-cancel'),
+  taskDeleteConfirmBtn: document.getElementById('task-delete-confirm-btn'),
+  taskDialogFoot: document.getElementById('task-dialog-foot'),
+  taskCancelBtn: document.getElementById('task-cancel-btn'),
+  taskSubmitBtn: document.getElementById('task-submit-btn'),
 };
 
 function h(tag, attrs = {}, ...children) {
@@ -203,6 +233,224 @@ function retry() {
   else loadProjects();
 }
 
+function setDialogError(message) {
+  if (!els.taskDialogError) return;
+  if (!message) {
+    els.taskDialogError.hidden = true;
+    els.taskDialogError.textContent = '';
+    return;
+  }
+  els.taskDialogError.hidden = false;
+  els.taskDialogError.textContent = message;
+}
+
+function clearFieldErrors() {
+  els.taskTitle.removeAttribute('aria-invalid');
+  els.taskTags.removeAttribute('aria-invalid');
+  for (const errorEl of [els.taskTitleError, els.taskTagsError]) {
+    if (!errorEl) continue;
+    errorEl.hidden = true;
+    errorEl.textContent = '';
+  }
+}
+
+function showFieldErrors(errors) {
+  clearFieldErrors();
+  const messages = [];
+  if (errors.title) {
+    els.taskTitleError.hidden = false;
+    els.taskTitleError.textContent = errors.title;
+    els.taskTitle.setAttribute('aria-invalid', 'true');
+  }
+  if (errors.tags) {
+    els.taskTagsError.hidden = false;
+    els.taskTagsError.textContent = errors.tags;
+    els.taskTags.setAttribute('aria-invalid', 'true');
+  }
+  for (const key of ['description', 'priority', 'status']) {
+    if (errors[key]) messages.push(errors[key]);
+  }
+  if (messages.length > 0) setDialogError(messages.join(' '));
+}
+
+function readTaskForm() {
+  return {
+    title: els.taskTitle.value,
+    description: els.taskDescription.value,
+    status: els.taskStatus.value,
+    priority: els.taskPriority.value,
+    tags: els.taskTags.value,
+  };
+}
+
+function resetDeleteConfirm() {
+  els.taskDeleteConfirm.hidden = true;
+  els.taskDialogFoot.hidden = false;
+  els.taskDeleteBtn.hidden = !(state.editor && state.editor.mode === 'edit');
+}
+
+function openTaskDialog(mode, task = null) {
+  if (!els.taskDialog || !els.taskForm) return;
+  state.editor = { mode, task };
+  const values = taskFormValues(task || {});
+  els.taskDialogKicker.textContent = mode === 'edit' && task ? task.id : 'Board';
+  els.taskDialogTitle.textContent = mode === 'edit' ? 'Task detail' : 'New task';
+  els.taskTitle.value = values.title;
+  els.taskDescription.value = values.description;
+  els.taskStatus.value = values.status;
+  els.taskPriority.value = values.priority;
+  els.taskTags.value = values.tags;
+  els.taskStatusField.hidden = mode !== 'edit';
+  els.taskDeleteId.textContent = mode === 'edit' && task ? task.id : '';
+  els.taskSubmitBtn.textContent = mode === 'edit' ? 'Save changes' : 'Add task';
+  els.taskDeleteBtn.disabled = false;
+  els.taskSubmitBtn.disabled = false;
+  els.taskDeleteConfirmBtn.textContent = 'Delete permanently';
+  resetDeleteConfirm();
+  clearFieldErrors();
+  setDialogError(null);
+  els.taskDialog.showModal();
+  document.body.classList.add('dialog-open');
+  els.taskTitle.focus();
+}
+
+function openCreateDialog() {
+  openTaskDialog('create');
+}
+
+function openEditDialog(task) {
+  openTaskDialog('edit', task);
+}
+
+function closeTaskDialog() {
+  if (els.taskDialog && els.taskDialog.open) els.taskDialog.close();
+}
+
+function setSubmitBusy(busy) {
+  state.mutating = busy;
+  for (const control of [
+    els.taskSubmitBtn,
+    els.taskCancelBtn,
+    els.taskDialogClose,
+    els.taskDeleteBtn,
+    els.taskDeleteConfirmBtn,
+    els.taskDeleteCancel,
+  ]) {
+    if (control) control.disabled = busy;
+  }
+}
+
+async function reloadProject() {
+  const slug = state.slug;
+  if (!slug) return;
+  try {
+    const detail = await getProject(slug);
+    if (slug !== state.slug) return;
+    state.detail = detail;
+    state.error = null;
+    state.loading = false;
+    render();
+  } catch (error) {
+    if (slug !== state.slug) return;
+    state.error = error.message || 'Could not load project.';
+    render();
+  }
+}
+
+function refreshProject() {
+  return reloadProject();
+}
+
+async function submitTaskForm(event) {
+  event.preventDefault();
+  if (state.mutating || !state.editor) return;
+  const mode = state.editor.mode;
+  const values = readTaskForm();
+  const result = validateTaskForm(values, { requireStatus: mode === 'edit' });
+  clearFieldErrors();
+  setDialogError(null);
+  if (!result.valid) {
+    showFieldErrors(result.errors);
+    if (result.errors.title) els.taskTitle.focus();
+    else if (result.errors.tags) els.taskTags.focus();
+    return;
+  }
+  const slug = state.slug;
+  if (!slug) return;
+  const originalLabel = els.taskSubmitBtn.textContent;
+  setSubmitBusy(true);
+  els.taskSubmitBtn.textContent = 'Saving…';
+  try {
+    if (mode === 'create') {
+      await createTask(slug, buildCreatePayload(values));
+    } else {
+      await updateTask(slug, state.editor.task.id, buildUpdatePayload(values));
+    }
+    setSubmitBusy(false);
+    els.taskSubmitBtn.textContent = originalLabel;
+    closeTaskDialog();
+    await reloadProject();
+  } catch (error) {
+    setSubmitBusy(false);
+    els.taskSubmitBtn.textContent = originalLabel;
+    setDialogError(error.message || 'Could not save the task.');
+  }
+}
+
+function showDeleteConfirm() {
+  if (!state.editor || state.editor.mode !== 'edit' || state.mutating) return;
+  setDialogError(null);
+  els.taskDeleteConfirm.hidden = false;
+  els.taskDialogFoot.hidden = true;
+  els.taskDeleteCancel.focus();
+}
+
+function hideDeleteConfirm() {
+  resetDeleteConfirm();
+  els.taskDeleteBtn.focus();
+}
+
+async function confirmDeleteTask() {
+  if (!state.editor || state.editor.mode !== 'edit' || state.mutating) return;
+  const slug = state.slug;
+  if (!slug) return;
+  const originalLabel = els.taskDeleteConfirmBtn.textContent;
+  setDialogError(null);
+  setSubmitBusy(true);
+  els.taskDeleteConfirmBtn.textContent = 'Deleting…';
+  try {
+    await deleteTask(slug, state.editor.task.id);
+    setSubmitBusy(false);
+    els.taskDeleteConfirmBtn.textContent = originalLabel;
+    closeTaskDialog();
+    await reloadProject();
+  } catch (error) {
+    setSubmitBusy(false);
+    els.taskDeleteConfirmBtn.textContent = originalLabel;
+    setDialogError(error.message || 'Could not delete the task.');
+  }
+}
+
+function wireTaskDialog() {
+  if (!els.taskDialog || !els.taskForm) return;
+  els.taskForm.addEventListener('submit', submitTaskForm);
+  els.taskDialogClose.addEventListener('click', closeTaskDialog);
+  els.taskCancelBtn.addEventListener('click', closeTaskDialog);
+  els.taskDeleteBtn.addEventListener('click', showDeleteConfirm);
+  els.taskDeleteCancel.addEventListener('click', hideDeleteConfirm);
+  els.taskDeleteConfirmBtn.addEventListener('click', confirmDeleteTask);
+  els.taskDialog.addEventListener('close', () => {
+    document.body.classList.remove('dialog-open');
+    state.editor = null;
+  });
+  els.taskDialog.addEventListener('cancel', (event) => {
+    if (state.mutating) event.preventDefault();
+  });
+  els.taskDialog.addEventListener('click', (event) => {
+    if (event.target === els.taskDialog && !state.mutating) closeTaskDialog();
+  });
+}
+
 function renderWarnings(warnings) {
   els.warnings.replaceChildren();
   if (!warnings || warnings.length === 0) {
@@ -333,7 +581,13 @@ function renderCard(task) {
         )
       ),
       h('div', { class: 'card-foot' }, h('span', { class: 'task-id' }, task.id))
-    )
+    ),
+    h('button', {
+      type: 'button',
+      class: 'card-open',
+      aria: { label: `Open task: ${task.title}` },
+      onClick: () => openEditDialog(task),
+    })
   );
 }
 
@@ -423,11 +677,29 @@ function renderBoardView() {
   append(els.projectHeader, [
     h(
       'div',
-      { class: 'project-title-row' },
-      h('h1', { class: 'project-name' }, project.name || project.slug),
-      h('span', { class: 'slug-pill' }, project.slug)
+      { class: 'project-head' },
+      h(
+        'div',
+        { class: 'project-head-text' },
+        h(
+          'div',
+          { class: 'project-title-row' },
+          h('h1', { class: 'project-name' }, project.name || project.slug),
+          h('span', { class: 'slug-pill' }, project.slug)
+        ),
+        project.description ? h('p', { class: 'project-desc' }, project.description) : null
+      ),
+      h(
+        'div',
+        { class: 'project-actions' },
+        h('button', { type: 'button', class: 'btn', onClick: refreshProject }, 'Refresh'),
+        h(
+          'button',
+          { type: 'button', class: 'btn btn-primary', onClick: openCreateDialog },
+          'New task'
+        )
+      )
     ),
-    project.description ? h('p', { class: 'project-desc' }, project.description) : null,
   ]);
 
   if (tasks.length === 0) {
@@ -463,6 +735,7 @@ function render() {
 function init() {
   wireTabs();
   wireProjectSelect();
+  wireTaskDialog();
   setTab(tabFromHash(), { updateHash: false });
   loadProjects();
 }

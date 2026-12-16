@@ -61,3 +61,23 @@ export function getProject(slug) {
 export function getArchives() {
   return apiFetch('/api/archives');
 }
+
+export function createTask(slug, input) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/tasks`, {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function updateTask(slug, id, patch) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+  });
+}
+
+export function deleteTask(slug, id) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}

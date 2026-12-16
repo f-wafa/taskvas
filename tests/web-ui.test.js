@@ -3,6 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/board.js';
+import {
+  buildCreatePayload,
+  buildUpdatePayload,
+  formatTags,
+  parseTags,
+  taskFormValues,
+  validateTaskForm,
+} from '../web/task-form.js';
 import { linkProject } from '../src/projects.js';
 import { addTask, updateTask } from '../src/tasks.js';
 import { startServer } from '../src/server.js';
@@ -92,6 +100,70 @@ test('frame slots show up to three prototype frames with overflow count', () => 
   assert.equal(buildFrameSlots(prototypes, 2).overflow, 2);
 });
 
+test('task form helpers normalize tags and validate payloads', () => {
+  assert.deepEqual(parseTags(' UI, #Auth , ui,, canvas '), ['ui', 'auth', 'canvas']);
+  assert.deepEqual(parseTags(''), []);
+  assert.deepEqual(parseTags(['One', 'two']), ['one', 'two']);
+  assert.equal(formatTags(['ui', 'canvas']), 'ui, canvas');
+  assert.equal(formatTags(undefined), '');
+
+  assert.deepEqual(taskFormValues({}), {
+    title: '',
+    description: '',
+    status: 'todo',
+    priority: 'medium',
+    tags: '',
+  });
+  assert.deepEqual(
+    taskFormValues({
+      title: 'Login',
+      description: 'Form',
+      status: 'blocked',
+      priority: 'high',
+      tags: ['ui'],
+    }),
+    { title: 'Login', description: 'Form', status: 'blocked', priority: 'high', tags: 'ui' }
+  );
+
+  const blank = validateTaskForm({ title: '   ', priority: 'medium', tags: '' });
+  assert.equal(blank.valid, false);
+  assert.equal(blank.errors.title, 'Title is required.');
+
+  const tooLong = validateTaskForm({
+    title: 'ok',
+    priority: 'medium',
+    tags: 'x'.repeat(33),
+  });
+  assert.equal(tooLong.valid, false);
+  assert.match(tooLong.errors.tags, /32/);
+
+  const values = {
+    title: '  New\ntask  ',
+    description: ' Details ',
+    status: 'doing',
+    priority: 'high',
+    tags: '#ui, api, ui',
+  };
+  assert.deepEqual(buildCreatePayload(values), {
+    title: 'New task',
+    description: 'Details',
+    priority: 'high',
+    tags: ['ui', 'api'],
+  });
+  assert.deepEqual(buildUpdatePayload(values), {
+    title: 'New task',
+    description: 'Details',
+    status: 'doing',
+    priority: 'high',
+    tags: ['ui', 'api'],
+  });
+  assert.equal(validateTaskForm(values, { requireStatus: true }).valid, true);
+  assert.equal(
+    validateTaskForm({ ...values, status: 'nope' }, { requireStatus: true }).errors.status,
+    'Choose a status.'
+  );
+});
+
 test('web shell is served with topbar, project selector, tabs, and read views', async (t) => {
   const { url } = await withServer(t);
 
@@ -115,6 +187,14 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="board"/);
   assert.match(html, /id="sheet-strip"/);
   assert.match(html, /class="lamp"/);
+  assert.match(html, /id="task-dialog"/);
+  assert.match(html, /id="task-form"/);
+  assert.match(html, /id="task-title"/);
+  assert.match(html, /id="task-description"/);
+  assert.match(html, /id="task-status"/);
+  assert.match(html, /id="task-priority"/);
+  assert.match(html, /id="task-tags"/);
+  assert.match(html, /id="task-delete-confirm"/);
   assert.match(html, /<script type="module" src="\/app\.js"><\/script>/);
   assert.match(html, /href="\/styles\.css"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
@@ -128,6 +208,8 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.card\s*\{/);
   assert.match(styles, /--safelight:/);
   assert.match(styles, /\.card-frames\s*\{/);
+  assert.match(styles, /\.task-dialog\s*\{/);
+  assert.match(styles, /\.btn-primary\s*\{/);
   assert.match(styles, /@media \(max-width: 860px\)/);
 
   const app = await fetch(`${url}/app.js`);
@@ -136,6 +218,12 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   const appSource = await app.text();
   assert.match(appSource, /from '\/api\.js'/);
   assert.match(appSource, /from '\/board\.js'/);
+  assert.match(appSource, /from '\/task-form\.js'/);
+  assert.match(appSource, /createTask/);
+  assert.match(appSource, /updateTask/);
+  assert.match(appSource, /deleteTask/);
+  assert.match(appSource, /New task/);
+  assert.match(appSource, /Task detail/);
   assert.match(appSource, /Warnings/);
   assert.match(appSource, /No tasks yet/);
   assert.match(appSource, /No projects yet/);
@@ -149,6 +237,16 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(apiSource, /export function getProjects/);
   assert.match(apiSource, /export function getProject/);
   assert.match(apiSource, /export async function apiFetch/);
+  assert.match(apiSource, /export function createTask/);
+  assert.match(apiSource, /export function updateTask/);
+  assert.match(apiSource, /export function deleteTask/);
+
+  const form = await fetch(`${url}/task-form.js`);
+  assert.equal(form.status, 200);
+  assert.match(form.headers.get('content-type'), /javascript/);
+  const formSource = await form.text();
+  assert.match(formSource, /export function parseTags/);
+  assert.match(formSource, /export function validateTaskForm/);
 
   const board = await fetch(`${url}/board.js`);
   assert.equal(board.status, 200);

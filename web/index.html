@@ -121,6 +121,101 @@
       </main>
     </div>
 
+    <dialog id="task-dialog" class="task-dialog" aria-labelledby="task-dialog-title">
+      <form id="task-form" class="task-form" novalidate>
+        <header class="dialog-head">
+          <div>
+            <p class="eyebrow dialog-kicker" id="task-dialog-kicker">Board</p>
+            <h2 id="task-dialog-title">New task</h2>
+          </div>
+          <button
+            type="button"
+            class="dialog-close"
+            id="task-dialog-close"
+            aria-label="Close dialog"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+
+        <div id="task-dialog-error" class="form-error" role="alert" hidden></div>
+
+        <div class="field">
+          <label class="field-label" for="task-title">
+            Title <span class="req" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="task-title"
+            name="title"
+            type="text"
+            maxlength="200"
+            required
+            autocomplete="off"
+            aria-describedby="task-title-error"
+          />
+          <p class="field-error" id="task-title-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="task-description">Description</label>
+          <textarea id="task-description" name="description" rows="4"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field" id="task-status-field" hidden>
+            <label class="field-label" for="task-status">Status</label>
+            <select id="task-status" name="status">
+              <option value="todo">Todo</option>
+              <option value="doing">Doing</option>
+              <option value="done">Done</option>
+              <option value="blocked">Blocked</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="task-priority">Priority</label>
+            <select id="task-priority" name="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="task-tags">Tags</label>
+          <input
+            id="task-tags"
+            name="tags"
+            type="text"
+            autocomplete="off"
+            placeholder="ui, canvas"
+            aria-describedby="task-tags-hint task-tags-error"
+          />
+          <p class="field-hint" id="task-tags-hint">Comma separated. Lowercase, # optional.</p>
+          <p class="field-error" id="task-tags-error" hidden></p>
+        </div>
+
+        <div id="task-delete-confirm" class="delete-confirm" hidden>
+          <p>
+            Delete <code id="task-delete-id">this task</code> permanently? This cannot be undone.
+          </p>
+          <div class="delete-actions">
+            <button type="button" class="btn" id="task-delete-cancel">Keep task</button>
+            <button type="button" class="btn btn-danger-solid" id="task-delete-confirm-btn">
+              Delete permanently
+            </button>
+          </div>
+        </div>
+
+        <footer class="dialog-foot" id="task-dialog-foot">
+          <button type="button" class="btn btn-danger" id="task-delete-btn" hidden>Delete</button>
+          <span class="dialog-foot-spacer"></span>
+          <button type="button" class="btn" id="task-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="task-submit-btn">Add task</button>
+        </footer>
+      </form>
+    </dialog>
+
     <noscript>Taskvas needs JavaScript enabled.</noscript>
     <script type="module" src="/app.js"></script>
   </body>

@@ -62,6 +62,28 @@ components:
     rounded: "{rounded.sm}"
     padding: "6px 12px"
     height: "32px"
+  button-primary:
+    backgroundColor: "{colors.safelight}"
+    textColor: "{colors.room}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+    height: "32px"
+  button-danger-solid:
+    backgroundColor: "{colors.blocked}"
+    textColor: "{colors.room}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+    height: "32px"
+  task-dialog:
+    backgroundColor: "{colors.base}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.md}"
+  task-input:
+    backgroundColor: "{colors.base-2}"
+    textColor: "{colors.bone}"
+    rounded: "{rounded.sm}"
+    padding: "7px 10px"
+    height: "36px"
   project-select:
     backgroundColor: "{colors.base-2}"
     textColor: "{colors.bone}"
@@ -203,6 +225,15 @@ Character: red notice on the bench. Tinted dark-red surface (#171312 warnings, #
 
 ### Empty States & Placeholders
 Character: blank contact frame. Dashed Hairline Strong border, 3px radius, #0e0e10 fill, amber eyebrow, bone heading, dim copy, inline `<code>` command hints.
+
+### Board Actions & Buttons
+Character: two-weight bench controls. Ghost buttons (`.btn`) are Base Raised with Hairline Strong border, 32px min height, 13px-ish text; used for Refresh, Cancel, Keep task. Primary (`.btn-primary`) fills Safelight Amber with Room Black 600 text for New task and Add task / Save changes. Danger (`.btn-danger`) is a red-text outline for the dialog Delete trigger; `.btn-danger-solid` fills Blocked Red with Room Black text for Delete permanently. Disabled controls drop to 0.55 opacity. Project header places Refresh and New task at the top right, opposite the project name.
+
+### Task Dialog & Form (Native `<dialog>`)
+Character: the same darkroom card, flipped open. One native modal `#task-dialog` serves create and edit: Film Base panel, 1px Hairline Strong border, 3px radius, no shadow, `::backdrop` at rgba(5,5,6,0.78). Header: mono kicker (task ID or "Board"), 18px heading, 32px close button. Fields use 11px mono uppercase labels (Dim), Base Raised inputs with Hairline Strong border, 2px radius, 36px min height, 13px text, Faint placeholder; Status is hidden on create (status defaults to todo) and shown with Priority in a two-column row on edit; tags are comma separated. Focus uses the amber ring; invalid fields turn the border Blocked Red and show an 11.5px Blocked Red message under the field. API errors surface in a tinted `role="alert"` box. Footer: Delete on the left; Cancel and the amber primary on the right. Delete opens an inline two-step confirmation block (blocked-red tinted border) with focus on the safe Keep task button; footer hides until cancelled. Escape and backdrop clicks close unless a mutation is in flight. `body.dialog-open` locks scroll.
+
+### Card Interaction
+Character: the frame strip is the button. Cards stay visually unchanged; a transparent full-card `.card-open` button with `aria-label="Open task: …"` sits above the card content, so pointer or keyboard (Tab then Enter/Space) opens the edit dialog. Focus shows the amber ring via `.card:focus-within`; the inner button hides its own outline to avoid a double ring.
 
 ### Motion
 Restrained and interruptible: 120ms ease on card border/translate only. State changes are immediate (no fades, no reveals). `prefers-reduced-motion: reduce` collapses all transitions and scroll behaviour to 0.01ms.
