@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
   findLinkedProject,
   isInside,
+  removePath,
   resolveHubDir,
   slugify,
   validateSlug,
@@ -54,4 +56,21 @@ test('linked folder matching ignores case on Windows', { skip: process.platform 
   const app = path.join(root, 'App');
   const links = { [app]: 'app-proj' };
   assert.equal(findLinkedProject(links, path.join(root, 'app', 'src')), 'app-proj');
+});
+
+test('removePath removes nested trees and ignores missing paths', (t) => {
+  const root = makeTempDir();
+  t.after(() => removeDir(root));
+  const tree = path.join(root, 'tree');
+  fs.mkdirSync(path.join(tree, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(tree, 'nested', 'file.txt'), 'content');
+  const single = path.join(root, 'single.txt');
+  fs.writeFileSync(single, 'content');
+
+  removePath(tree, { recursive: true });
+  assert.equal(fs.existsSync(tree), false);
+  removePath(single);
+  assert.equal(fs.existsSync(single), false);
+  removePath(tree, { recursive: true });
+  removePath(single);
 });

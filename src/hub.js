@@ -106,11 +106,69 @@ export function writeFileAtomic(file, data) {
   try {
     fs.renameSync(tmp, file);
   } catch (error) {
-    fs.rmSync(tmp, { force: true });
+    removePath(tmp);
     throw error;
   }
 }
 
 export function writeJsonAtomic(file, value) {
   writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+const RETRYABLE_REMOVE_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY']);
+
+function makeTreeWritable(target) {
+  let stat;
+  try {
+    stat = fs.lstatSync(target);
+  } catch {
+    return;
+  }
+  if (stat.isDirectory()) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(target);
+    } catch {
+      entries = [];
+    }
+    for (const name of entries) makeTreeWritable(path.join(target, name));
+    try {
+      fs.chmodSync(target, 0o700);
+    } catch {
+      // Best-effort: the retry loop below still runs.
+    }
+  } else {
+    try {
+      fs.chmodSync(target, 0o600);
+    } catch {
+      // Best-effort.
+    }
+  }
+}
+
+export function removePath(target, { recursive = false } = {}) {
+  const baseOptions = { force: true, maxRetries: 10, retryDelay: 100 };
+  const options = recursive ? { ...baseOptions, recursive: true } : baseOptions;
+  try {
+    fs.rmSync(target, options);
+    return;
+  } catch (error) {
+    if (!RETRYABLE_REMOVE_CODES.has(error.code)) throw error;
+    if (!fs.existsSync(target)) return;
+  }
+  // Windows can transiently fail with EPERM/EBUSY (indexers, antivirus, open handles).
+  // Give it more time and clear read-only bits before a final attempt.
+  if (recursive) makeTreeWritable(target);
+  else {
+    try {
+      fs.chmodSync(target, 0o600);
+    } catch {
+      // Best-effort.
+    }
+  }
+  fs.rmSync(target, {
+    ...options,
+    maxRetries: 15,
+    retryDelay: 200,
+  });
 }

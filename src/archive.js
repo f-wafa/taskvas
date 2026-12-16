@@ -5,6 +5,7 @@ import {
   ensureHub,
   isInside,
   readLinks,
+  removePath,
   validateSlug,
   writeFileAtomic,
   writeLinks,
@@ -187,7 +188,7 @@ function writeExclusive(tmp, dest, data) {
     if (error.code === 'EEXIST') return false;
     throw error;
   } finally {
-    fs.rmSync(tmp, { force: true });
+    removePath(tmp);
   }
 }
 
@@ -242,11 +243,18 @@ export function archiveProject(
   try {
     verifyArchive(finalPath);
   } catch (error) {
-    fs.rmSync(finalPath, { force: true });
+    removePath(finalPath);
     throw new Error(`Archive verification failed: ${error.message} Active project was left intact.`);
   }
 
-  fs.rmSync(project.dir, { recursive: true, force: true });
+  try {
+    removePath(project.dir, { recursive: true });
+  } catch (error) {
+    throw new Error(
+      `Archive was saved to ${relativeFile}, but the active project folder could not be removed (${error.code || error.message}). ` +
+        'Close any program using it and remove it manually, or run archive again.'
+    );
+  }
   const links = readLinks(hubDir);
   let changed = false;
   for (const [linkedPath, linkedSlug] of Object.entries(links)) {
@@ -373,7 +381,7 @@ export function restoreArchive(
     fs.mkdirSync(path.dirname(targetDir), { recursive: true });
     fs.renameSync(staging, targetDir);
   } catch (error) {
-    fs.rmSync(staging, { recursive: true, force: true });
+    removePath(staging, { recursive: true });
     throw error;
   }
 

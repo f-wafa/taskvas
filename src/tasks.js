@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeJsonAtomic } from './hub.js';
+import { removePath, writeJsonAtomic } from './hub.js';
 import { projectDir, readProject } from './projects.js';
 
 export const STATUSES = ['todo', 'doing', 'done', 'blocked'];
@@ -229,6 +229,6 @@ export function updateTask(hubDir, slug, id, patch = {}, { now = new Date() } = 
 
 export function removeTask(hubDir, slug, id) {
   const task = getTask(hubDir, slug, id);
-  fs.rmSync(taskFilePath(hubDir, slug, id));
+  removePath(taskFilePath(hubDir, slug, id));
   return task;
 }
