@@ -3,12 +3,14 @@ import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } 
 import { addTask, listTasks, updateTask } from './tasks.js';
 import { archiveProject, listArchives, restoreArchive } from './archive.js';
 import { doctorHub } from './doctor.js';
+import { startServer } from './server.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
 Usage: taskvas <command> [options]
 
 Commands:
+  start [--port 4317] [--no-open]                             Start the local web server (127.0.0.1)
   project link <slug> [dir] [--name <name>] [--desc <text>]   Link a folder to a hub project (creates it if missing)
   project list                                                List projects in the hub
   where                                                       Print the hub project path linked to the current folder
@@ -273,6 +275,21 @@ function doctorCommand(args, { hubDir, out }) {
   return 0;
 }
 
+async function startCommand(args, { hubDir, out }) {
+  const { positionals, flags } = parseCommandArgs(args, { port: 'string', 'no-open': 'boolean' });
+  if (positionals.length > 0) throw new Error('"start" does not take positional arguments.');
+  let port = 4317;
+  if (flags.port !== undefined) {
+    if (!/^\d+$/.test(flags.port)) throw new Error(`Invalid port ${JSON.stringify(flags.port)} (expected 0-65535).`);
+    port = Number(flags.port);
+    if (port < 0 || port > 65535) throw new Error(`Invalid port ${flags.port} (expected 0-65535).`);
+  }
+  const server = await startServer({ hubDir, port, open: !flags['no-open'] });
+  out(`Taskvas running at ${server.url}`);
+  out(`Hub: ${hubDir}`);
+  return 0;
+}
+
 export async function main(argv, io = {}) {
   const out = io.stdout || ((line) => console.log(line));
   const err = io.stderr || ((line) => console.error(line));
@@ -295,6 +312,7 @@ export async function main(argv, io = {}) {
       return 0;
     }
 
+    if (command === 'start') return await startCommand(args, { hubDir, out });
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
     if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
