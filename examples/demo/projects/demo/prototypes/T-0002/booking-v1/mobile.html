@@ -1,0 +1,1166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Book a class — Mira Ceramics</title>
+    <style>
+      :root {
+        --paper: #f4efe6;
+        --card: #fbf8f2;
+        --ink: #241f1a;
+        --muted: #675e54;
+        --line: #dcd2c3;
+        --clay: #9c4423;
+        --clay-dark: #7f3418;
+        --sage: #566650;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+        --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      body {
+        margin: 0;
+        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+        background: #ebe4d8;
+        color: var(--ink);
+        font: 15px/1.55 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--clay);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 8px;
+        z-index: 40;
+        padding: 8px 12px;
+        background: var(--ink);
+        color: var(--paper);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .skip:focus {
+        left: 8px;
+      }
+
+      .app {
+        width: min(100%, 480px);
+        min-height: 100vh;
+        margin-inline: auto;
+        background: var(--paper);
+      }
+
+      .app-bar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(244, 239, 230, 0.95);
+        backdrop-filter: blur(8px);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font: 600 19px/1 var(--serif);
+        letter-spacing: -0.01em;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50% 50% 46% 46%;
+        background: var(--clay);
+      }
+
+      .brand-mark::before {
+        content: "";
+        width: 10px;
+        height: 7px;
+        border: 2px solid #fbf3e8;
+        border-top: 0;
+        border-radius: 0 0 8px 8px;
+      }
+
+      .bar-tag {
+        padding: 4px 8px;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .content {
+        padding: 22px 16px 28px;
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 12px;
+        color: var(--clay);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        content: "";
+        width: 18px;
+        height: 1px;
+        background: currentColor;
+      }
+
+      h1 {
+        margin: 0;
+        font: 400 34px/1.06 var(--serif);
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+
+      .intro {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .block {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+
+      .block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 11px;
+      }
+
+      h2 {
+        margin: 0;
+        font: 500 21px/1.2 var(--serif);
+        letter-spacing: -0.01em;
+      }
+
+      .block-head span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .date-row {
+        display: flex;
+        gap: 8px;
+        margin: 0 -16px;
+        padding: 2px 16px 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .date-row::-webkit-scrollbar {
+        display: none;
+      }
+
+      .date-btn {
+        display: flex;
+        flex: 0 0 68px;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 9px 4px;
+        border: 1px solid #cfc3b1;
+        border-radius: 3px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+        scroll-snap-align: start;
+        transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+      }
+
+      .date-btn:hover {
+        border-color: var(--ink);
+      }
+
+      .date-btn .dow {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .date-btn .day {
+        font: 500 24px/1.1 var(--serif);
+      }
+
+      .date-btn .mon {
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .date-btn[aria-pressed="true"] {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: #fbf5eb;
+      }
+
+      .date-btn[aria-pressed="true"] .dow,
+      .date-btn[aria-pressed="true"] .mon {
+        color: #d8cbbd;
+      }
+
+      .slot-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .slot-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        padding: 10px 10px 9px;
+        border: 1px solid #cfc3b1;
+        border-radius: 3px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+      }
+
+      .slot-btn .time {
+        font-size: 15px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .slot-btn .name {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .slot-btn .left {
+        margin-top: 2px;
+        color: var(--sage);
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .slot-btn[aria-pressed="true"] {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: #fbf5eb;
+      }
+
+      .slot-btn[aria-pressed="true"] .name {
+        color: #d8cbbd;
+      }
+
+      .slot-btn[aria-pressed="true"] .left {
+        color: #b7d0b3;
+      }
+
+      .slot-btn:disabled {
+        border-style: dashed;
+        background: transparent;
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+
+      .slot-btn:disabled .left {
+        color: #8c3a2a;
+      }
+
+      .seat-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid #cfc3b1;
+        border-radius: 3px;
+        background: var(--card);
+      }
+
+      .stepper {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #cfc3b1;
+        border-radius: 3px;
+        background: #fffdf9;
+      }
+
+      .stepper button {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font: 400 22px/1 var(--sans);
+        cursor: pointer;
+      }
+
+      .stepper button:disabled {
+        color: #b4a898;
+        cursor: not-allowed;
+      }
+
+      .stepper output {
+        min-width: 34px;
+        font-size: 16px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+
+      .seat-meta {
+        text-align: right;
+      }
+
+      .seat-meta strong {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+
+      .seat-meta span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .ticket {
+        margin-top: 24px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--card);
+      }
+
+      .ticket h2 {
+        font-size: 20px;
+      }
+
+      .ticket-dl {
+        display: grid;
+        gap: 0;
+        margin: 10px 0 0;
+      }
+
+      .ticket-dl div {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .ticket-dl dt {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .ticket-dl dd {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        text-align: right;
+      }
+
+      .ticket-dl .total dt {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .ticket-dl .total dd {
+        font: 500 22px/1 var(--serif);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .details {
+        display: grid;
+        gap: 12px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .field label {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .field input {
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 12px;
+        border: 1px solid #c5b8a6;
+        border-radius: 3px;
+        background: #fffdf9;
+        color: var(--ink);
+        font: 16px/1.4 var(--sans);
+      }
+
+      .field input:focus-visible {
+        outline: 2px solid var(--clay);
+        outline-offset: 1px;
+        border-color: var(--clay);
+      }
+
+      .field input[aria-invalid="true"] {
+        border-color: #a33425;
+      }
+
+      .field-error {
+        margin: 4px 0 0;
+        color: #8f2c1e;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .form-error {
+        margin: 14px 0 0;
+        padding: 9px 11px;
+        border: 1px solid rgba(163, 52, 37, 0.4);
+        border-radius: 2px;
+        background: #fbeee9;
+        color: #8f2c1e;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .fine-print {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 30;
+        border-top: 1px solid var(--line);
+        background: rgba(251, 248, 242, 0.97);
+        backdrop-filter: blur(8px);
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+      }
+
+      .dock-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: min(100%, 480px);
+        margin-inline: auto;
+      }
+
+      .dock-copy {
+        min-width: 0;
+      }
+
+      .dock-copy strong {
+        display: block;
+        font: 500 20px/1.1 var(--serif);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .dock-copy span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 18px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        font: 600 14px/1 var(--sans);
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+      }
+
+      .btn-primary {
+        flex: none;
+        background: var(--clay);
+        color: #fffaf3;
+      }
+
+      .btn-primary:hover {
+        background: var(--clay-dark);
+      }
+
+      .btn-secondary {
+        border-color: var(--ink);
+        background: transparent;
+        color: var(--ink);
+      }
+
+      .btn-secondary:hover {
+        background: var(--ink);
+        color: var(--paper);
+      }
+
+      .confirmation {
+        padding: 34px 16px 36px;
+      }
+
+      .confirm-tick {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        margin-bottom: 16px;
+        border-radius: 50%;
+        background: var(--sage);
+        color: #fffaf3;
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .confirmation h2 {
+        font: 400 34px/1.08 var(--serif);
+        letter-spacing: -0.025em;
+      }
+
+      .confirmation > p {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .confirm-card {
+        margin-top: 20px;
+        padding: 4px 16px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--card);
+      }
+
+      .confirm-dl {
+        display: grid;
+        gap: 0;
+        margin: 0;
+      }
+
+      .confirm-dl div {
+        padding: 11px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .confirm-dl div:first-child {
+        border-top: 0;
+      }
+
+      .confirm-dl dt {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .confirm-dl dd {
+        margin: 3px 0 0;
+        font-size: 14.5px;
+        font-weight: 600;
+      }
+
+      .confirm-ref {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+      }
+
+      .mobile-foot {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        padding: 16px 16px 22px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .confirm-actions {
+        display: grid;
+        gap: 9px;
+        margin-top: 20px;
+      }
+
+      .confirm-actions .btn {
+        width: 100%;
+      }
+
+      @media (max-width: 480px) {
+        .app {
+          width: 100%;
+        }
+      }
+
+      @media (max-width: 350px) {
+        h1 {
+          font-size: 30px;
+        }
+
+        .confirmation h2 {
+          font-size: 30px;
+        }
+
+        .seat-meta {
+          text-align: left;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+
+        * {
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      @media print {
+        .dock,
+        .app-bar {
+          display: none !important;
+        }
+
+        body {
+          padding-bottom: 0;
+          background: #fff;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="app">
+      <header class="app-bar">
+        <span class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          Mira Ceramics
+        </span>
+        <span class="bar-tag">Class booking</span>
+      </header>
+
+      <main id="main">
+        <div class="content" id="booking-main">
+          <p class="eyebrow">Wheel-throwing class</p>
+          <h1>Book a seat at the wheel.</h1>
+          <p class="intro">
+            Two hours, six wheels, small group. Clay, glazing and firing included — no experience
+            needed.
+          </p>
+
+          <form id="booking-form" novalidate>
+            <section class="block" aria-labelledby="date-title">
+              <div class="block-head">
+                <h2 id="date-title">Pick a date</h2>
+                <span>Swipe for more</span>
+              </div>
+              <div class="date-row" id="date-grid" role="group" aria-labelledby="date-title"></div>
+            </section>
+
+            <section class="block" aria-labelledby="time-title">
+              <div class="block-head">
+                <h2 id="time-title">Start time</h2>
+                <span>About 2 hours</span>
+              </div>
+              <div class="slot-grid" id="slot-grid" role="group" aria-labelledby="time-title"></div>
+            </section>
+
+            <section class="block" aria-labelledby="seats-title">
+              <div class="block-head">
+                <h2 id="seats-title">Seats</h2>
+                <span>Up to 4</span>
+              </div>
+              <div class="seat-card">
+                <div class="stepper" role="group" aria-label="Number of seats">
+                  <button id="seat-minus" type="button" aria-label="Remove one seat">−</button>
+                  <output id="seat-count" for="seat-minus seat-plus" aria-live="polite">2</output>
+                  <button id="seat-plus" type="button" aria-label="Add one seat">+</button>
+                </div>
+                <div class="seat-meta">
+                  <strong>Rp 325.000 / seat</strong>
+                  <span>Pay at the studio</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="ticket" aria-labelledby="ticket-title">
+              <h2 id="ticket-title">Your session</h2>
+              <dl class="ticket-dl">
+                <div>
+                  <dt>Date</dt>
+                  <dd id="sum-date">Sunday, 20 December</dd>
+                </div>
+                <div>
+                  <dt>Time</dt>
+                  <dd id="sum-time">14:00 · Afternoon</dd>
+                </div>
+                <div>
+                  <dt>Seats</dt>
+                  <dd id="sum-seats">2 seats</dd>
+                </div>
+                <div class="total">
+                  <dt id="sum-price-label">Rp 325.000 × 2</dt>
+                  <dd id="sum-total">Rp 650.000</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="block" aria-labelledby="details-title">
+              <div class="block-head">
+                <h2 id="details-title">Your details</h2>
+                <span>Step 4 of 4</span>
+              </div>
+              <div class="details">
+                <div class="field">
+                  <label for="name">Full name</label>
+                  <input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Ayu Lestari" aria-describedby="name-error" />
+                  <p class="field-error" id="name-error" role="alert" hidden></p>
+                </div>
+                <div class="field">
+                  <label for="email">Email</label>
+                  <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="email-error" />
+                  <p class="field-error" id="email-error" role="alert" hidden></p>
+                </div>
+              </div>
+              <p class="form-error" id="form-error" role="alert" hidden></p>
+              <p class="fine-print">
+                We only use these details to confirm your seats and remind you before class. Free
+                reschedule up to 48 hours before the session.
+              </p>
+            </section>
+          </form>
+        </div>
+
+        <section class="confirmation" id="confirmation" hidden aria-labelledby="confirm-title">
+          <div class="confirm-tick" aria-hidden="true">✓</div>
+          <h2 id="confirm-title" tabindex="-1">Seats held.</h2>
+          <p id="confirm-lead"></p>
+          <div class="confirm-card">
+            <dl class="confirm-dl">
+              <div>
+                <dt>Session</dt>
+                <dd id="confirm-when"></dd>
+              </div>
+              <div>
+                <dt>Seats</dt>
+                <dd id="confirm-seats"></dd>
+              </div>
+              <div>
+                <dt>Name</dt>
+                <dd id="confirm-name"></dd>
+              </div>
+              <div>
+                <dt>Reference</dt>
+                <dd id="confirm-ref" class="confirm-ref"></dd>
+              </div>
+              <div>
+                <dt>Total</dt>
+                <dd id="confirm-total"></dd>
+              </div>
+              <div>
+                <dt>Venue</dt>
+                <dd>14 Jalan Cempaka, Bandung</dd>
+              </div>
+            </dl>
+          </div>
+          <p class="fine-print">
+            Save this reference and pay at the studio when you arrive. To move your booking, reply to
+            the confirmation email at least 48 hours before class.
+          </p>
+          <div class="confirm-actions">
+            <button class="btn btn-primary" id="book-another" type="button">Book another session</button>
+            <button class="btn btn-secondary" id="print-booking" type="button">Print details</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="mobile-foot">
+        <span>Mira Ceramics · Bandung</span>
+        <span>Demo prototype for Taskvas</span>
+      </footer>
+    </div>
+
+    <div class="dock" id="dock">
+      <div class="dock-inner">
+        <div class="dock-copy">
+          <strong id="dock-total">Rp 650.000</strong>
+          <span id="dock-sub">2 seats · Sun 20 Dec, 14:00</span>
+        </div>
+        <button class="btn btn-primary" id="reserve-btn" type="submit" form="booking-form">Reserve seats</button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const DATES = [
+          {
+            iso: '2026-12-18',
+            dow: 'Fri',
+            day: '18',
+            mon: 'Dec',
+            short: 'Fri 18 Dec',
+            long: 'Friday, 18 December',
+            slots: { '10:00': 4, '14:00': 2, '18:30': 5 },
+          },
+          {
+            iso: '2026-12-19',
+            dow: 'Sat',
+            day: '19',
+            mon: 'Dec',
+            short: 'Sat 19 Dec',
+            long: 'Saturday, 19 December',
+            slots: { '10:00': 1, '14:00': 4, '18:30': 0 },
+          },
+          {
+            iso: '2026-12-20',
+            dow: 'Sun',
+            day: '20',
+            mon: 'Dec',
+            short: 'Sun 20 Dec',
+            long: 'Sunday, 20 December',
+            slots: { '10:00': 3, '14:00': 2, '18:30': 0 },
+          },
+          {
+            iso: '2026-12-23',
+            dow: 'Wed',
+            day: '23',
+            mon: 'Dec',
+            short: 'Wed 23 Dec',
+            long: 'Wednesday, 23 December',
+            slots: { '10:00': 6, '14:00': 4, '18:30': 3 },
+          },
+          {
+            iso: '2026-12-26',
+            dow: 'Sat',
+            day: '26',
+            mon: 'Dec',
+            short: 'Sat 26 Dec',
+            long: 'Saturday, 26 December',
+            slots: { '10:00': 2, '14:00': 0, '18:30': 4 },
+          },
+        ];
+        const TIMES = [
+          { time: '10:00', name: 'Morning' },
+          { time: '14:00', name: 'Afternoon' },
+          { time: '18:30', name: 'Evening' },
+        ];
+        const PRICE = 325000;
+        const MAX_SEATS = 4;
+
+        const state = { date: '2026-12-20', time: '14:00', seats: 2 };
+
+        const dateGrid = document.getElementById('date-grid');
+        const slotGrid = document.getElementById('slot-grid');
+        const seatMinus = document.getElementById('seat-minus');
+        const seatPlus = document.getElementById('seat-plus');
+        const seatCount = document.getElementById('seat-count');
+        const sumDate = document.getElementById('sum-date');
+        const sumTime = document.getElementById('sum-time');
+        const sumSeats = document.getElementById('sum-seats');
+        const sumPriceLabel = document.getElementById('sum-price-label');
+        const sumTotal = document.getElementById('sum-total');
+        const dockTotal = document.getElementById('dock-total');
+        const dockSub = document.getElementById('dock-sub');
+        const dock = document.getElementById('dock');
+        const formError = document.getElementById('form-error');
+        const form = document.getElementById('booking-form');
+        const nameInput = document.getElementById('name');
+        const emailInput = document.getElementById('email');
+        const nameError = document.getElementById('name-error');
+        const emailError = document.getElementById('email-error');
+        const bookingMain = document.getElementById('booking-main');
+        const confirmation = document.getElementById('confirmation');
+
+        function money(amount) {
+          return 'Rp ' + String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function currentDate() {
+          return DATES.find((item) => item.iso === state.date) || DATES[0];
+        }
+
+        function currentTime() {
+          return TIMES.find((item) => item.time === state.time) || TIMES[0];
+        }
+
+        function seatLimit() {
+          const left = currentDate().slots[state.time];
+          return Math.max(1, Math.min(MAX_SEATS, left));
+        }
+
+        function buildDateButtons() {
+          dateGrid.replaceChildren();
+          DATES.forEach((item) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'date-btn';
+            button.dataset.date = item.iso;
+            button.setAttribute('aria-pressed', String(item.iso === state.date));
+            button.setAttribute('aria-label', item.long);
+            const dow = document.createElement('span');
+            dow.className = 'dow';
+            dow.textContent = item.dow;
+            const day = document.createElement('span');
+            day.className = 'day';
+            day.textContent = item.day;
+            const mon = document.createElement('span');
+            mon.className = 'mon';
+            mon.textContent = item.mon;
+            button.append(dow, day, mon);
+            button.addEventListener('click', function () {
+              state.date = item.iso;
+              const date = currentDate();
+              if (!date.slots[state.time]) {
+                const firstOpen = TIMES.find((entry) => date.slots[entry.time] > 0);
+                if (firstOpen) state.time = firstOpen.time;
+              }
+              state.seats = Math.min(state.seats, seatLimit());
+              clearErrors();
+              render();
+            });
+            dateGrid.append(button);
+          });
+        }
+
+        function buildSlotButtons() {
+          const date = currentDate();
+          slotGrid.replaceChildren();
+          TIMES.forEach((item) => {
+            const left = date.slots[item.time];
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'slot-btn';
+            button.dataset.time = item.time;
+            button.disabled = left === 0;
+            button.setAttribute('aria-pressed', String(item.time === state.time));
+            const time = document.createElement('span');
+            time.className = 'time';
+            time.textContent = item.time;
+            const name = document.createElement('span');
+            name.className = 'name';
+            name.textContent = item.name;
+            const status = document.createElement('span');
+            status.className = 'left';
+            status.textContent = left === 0 ? 'Full' : left <= 2 ? left + ' left' : 'Open';
+            button.append(time, name, status);
+            button.addEventListener('click', function () {
+              if (button.disabled) return;
+              state.time = item.time;
+              state.seats = Math.min(state.seats, seatLimit());
+              clearErrors();
+              render();
+            });
+            slotGrid.append(button);
+          });
+        }
+
+        function render() {
+          const date = currentDate();
+          const time = currentTime();
+          const limit = seatLimit();
+          state.seats = Math.max(1, Math.min(limit, state.seats));
+
+          dateGrid.querySelectorAll('.date-btn').forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.date === state.date));
+          });
+          buildSlotButtons();
+
+          seatCount.textContent = String(state.seats);
+          seatMinus.disabled = state.seats <= 1;
+          seatPlus.disabled = state.seats >= limit;
+
+          const seatsLabel = state.seats + (state.seats === 1 ? ' seat' : ' seats');
+          const total = money(PRICE * state.seats);
+          sumDate.textContent = date.long;
+          sumTime.textContent = state.time + ' · ' + time.name;
+          sumSeats.textContent = seatsLabel;
+          sumPriceLabel.textContent = money(PRICE) + ' × ' + state.seats;
+          sumTotal.textContent = total;
+          dockTotal.textContent = total;
+          dockSub.textContent = seatsLabel + ' · ' + date.short + ', ' + state.time;
+        }
+
+        function clearErrors() {
+          formError.hidden = true;
+          formError.textContent = '';
+          [
+            [nameInput, nameError],
+            [emailInput, emailError],
+          ].forEach(([input, error]) => {
+            error.hidden = true;
+            error.textContent = '';
+            input.removeAttribute('aria-invalid');
+          });
+        }
+
+        function setFieldError(input, error, message) {
+          error.textContent = message;
+          error.hidden = false;
+          input.setAttribute('aria-invalid', 'true');
+        }
+
+        seatMinus.addEventListener('click', function () {
+          if (state.seats <= 1) return;
+          state.seats -= 1;
+          render();
+        });
+
+        seatPlus.addEventListener('click', function () {
+          if (state.seats >= seatLimit()) return;
+          state.seats += 1;
+          render();
+        });
+
+        [nameInput, emailInput].forEach((input) => {
+          input.addEventListener('input', function () {
+            const error = input === nameInput ? nameError : emailError;
+            if (!error.hidden) {
+              error.hidden = true;
+              error.textContent = '';
+              input.removeAttribute('aria-invalid');
+            }
+          });
+        });
+
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+          clearErrors();
+          const name = nameInput.value.trim();
+          const email = emailInput.value.trim();
+          let firstInvalid = null;
+
+          if (name.length < 2) {
+            setFieldError(nameInput, nameError, 'Enter the name for the booking.');
+            firstInvalid = nameInput;
+          }
+          if (!email) {
+            setFieldError(emailInput, emailError, 'Enter an email address for the confirmation.');
+            if (!firstInvalid) firstInvalid = emailInput;
+          } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+            setFieldError(emailInput, emailError, 'That email address does not look complete.');
+            if (!firstInvalid) firstInvalid = emailInput;
+          }
+
+          if (firstInvalid) {
+            formError.textContent = 'Check the highlighted details before reserving your seats.';
+            formError.hidden = false;
+            firstInvalid.focus();
+            return;
+          }
+
+          const date = currentDate();
+          const time = currentTime();
+          const total = money(PRICE * state.seats);
+          const suffix = (Date.now() % 9000) + 1000;
+          const ref = 'MC-' + state.date.slice(5, 7) + state.date.slice(8, 10) + '-' + String(suffix).padStart(4, '0');
+          const seatsLabel = state.seats + (state.seats === 1 ? ' seat' : ' seats');
+
+          document.getElementById('confirm-lead').textContent =
+            'We have reserved ' +
+            seatsLabel +
+            ' for ' +
+            name +
+            '. Save the reference below and pay at the studio on the day.';
+          document.getElementById('confirm-when').textContent =
+            date.long + ' · ' + state.time + ' (' + time.name + ')';
+          document.getElementById('confirm-seats').textContent = seatsLabel + ' · ' + total;
+          document.getElementById('confirm-name').textContent = name;
+          document.getElementById('confirm-ref').textContent = ref;
+          document.getElementById('confirm-total').textContent = total;
+
+          bookingMain.hidden = true;
+          dock.hidden = true;
+          confirmation.hidden = false;
+          document.body.style.paddingBottom = '0';
+          window.scrollTo(0, 0);
+          document.getElementById('confirm-title').focus({ preventScroll: true });
+        });
+
+        document.getElementById('book-another').addEventListener('click', function () {
+          state.date = '2026-12-20';
+          state.time = '14:00';
+          state.seats = 2;
+          nameInput.value = '';
+          emailInput.value = '';
+          clearErrors();
+          confirmation.hidden = true;
+          bookingMain.hidden = false;
+          dock.hidden = false;
+          document.body.style.paddingBottom = '';
+          render();
+          window.scrollTo(0, 0);
+          const selected = dateGrid.querySelector('.date-btn[aria-pressed="true"]');
+          if (selected) selected.focus({ preventScroll: true });
+        });
+
+        document.getElementById('print-booking').addEventListener('click', function () {
+          window.print();
+        });
+
+        buildDateButtons();
+        render();
+      })();
+    </script>
+  </body>
+</html>

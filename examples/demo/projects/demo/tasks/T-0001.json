@@ -1,0 +1,10 @@
+{
+  "id": "T-0001",
+  "title": "Home page prototype",
+  "description": "Responsive home page for the studio: hero, current firing collection, kiln list signup, and visit details. The mobile layout is a separate single-column page.",
+  "status": "done",
+  "priority": "high",
+  "tags": ["prototype", "ui"],
+  "createdAt": "2026-12-15T08:10:00.000Z",
+  "updatedAt": "2026-12-16T09:30:00.000Z"
+}

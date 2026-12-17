@@ -1,0 +1,10 @@
+{
+  "id": "T-0002",
+  "title": "Class booking prototype",
+  "description": "Wheel-throwing booking page with date, time, seats, and live total. Includes validation and an inline confirmation state; mobile uses a sticky summary bar.",
+  "status": "doing",
+  "priority": "high",
+  "tags": ["prototype", "booking", "ui"],
+  "createdAt": "2026-12-15T08:20:00.000Z",
+  "updatedAt": "2026-12-17T04:00:00.000Z"
+}

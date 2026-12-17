@@ -1,0 +1,10 @@
+{
+  "id": "T-0003",
+  "title": "Accessibility and copy pass",
+  "description": "Check heading order, focus states, form labels, contrast, and copy across both prototypes before handoff.",
+  "status": "todo",
+  "priority": "medium",
+  "tags": ["a11y", "content"],
+  "createdAt": "2026-12-15T08:30:00.000Z",
+  "updatedAt": "2026-12-15T08:30:00.000Z"
+}

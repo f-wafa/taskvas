@@ -1,0 +1,10 @@
+{
+  "id": "T-0004",
+  "title": "Deposit payment handoff",
+  "description": "Blocked until the studio confirms bank transfer details and the cancellation window. Decides whether the booking flow needs a payment step.",
+  "status": "blocked",
+  "priority": "low",
+  "tags": ["payments"],
+  "createdAt": "2026-12-15T08:40:00.000Z",
+  "updatedAt": "2026-12-16T10:00:00.000Z"
+}

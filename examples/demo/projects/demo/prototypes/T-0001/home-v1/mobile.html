@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Mira Ceramics — Home</title>
+    <style>
+      :root {
+        --paper: #f4efe6;
+        --card: #fbf8f2;
+        --ink: #241f1a;
+        --muted: #675e54;
+        --line: #dcd2c3;
+        --clay: #9c4423;
+        --clay-dark: #7f3418;
+        --sage: #566650;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+        --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+        background: var(--paper);
+        color: var(--ink);
+        font: 15px/1.55 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      svg {
+        display: block;
+        max-width: 100%;
+      }
+
+      a {
+        color: var(--clay);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--clay);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 8px;
+        z-index: 30;
+        padding: 8px 12px;
+        background: var(--ink);
+        color: var(--paper);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .skip:focus {
+        left: 8px;
+      }
+
+      .page {
+        width: min(100%, 520px);
+        margin-inline: auto;
+        background: var(--paper);
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(244, 239, 230, 0.94);
+        backdrop-filter: blur(8px);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--ink);
+        text-decoration: none;
+        font: 600 19px/1 var(--serif);
+        letter-spacing: -0.01em;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50% 50% 46% 46%;
+        background: var(--clay);
+      }
+
+      .brand-mark::before {
+        content: "";
+        width: 10px;
+        height: 7px;
+        border: 2px solid #fbf3e8;
+        border-top: 0;
+        border-radius: 0 0 8px 8px;
+      }
+
+      .top-link {
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-decoration: none;
+      }
+
+      .hero-art {
+        margin: 0;
+        background: #e7dccb;
+      }
+
+      .hero-art svg {
+        width: 100%;
+        height: auto;
+      }
+
+      .hero-copy {
+        padding: 24px 16px 28px;
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 14px;
+        color: var(--clay);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        content: "";
+        width: 18px;
+        height: 1px;
+        background: currentColor;
+      }
+
+      h1 {
+        margin: 0;
+        font: 400 38px/1.04 var(--serif);
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+
+      .lead {
+        margin: 14px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .stack-actions {
+        display: grid;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 0 20px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        font: 600 14px/1 var(--sans);
+        text-decoration: none;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .btn-primary {
+        background: var(--clay);
+        color: #fffaf3;
+      }
+
+      .btn-primary:hover {
+        background: var(--clay-dark);
+      }
+
+      .btn-quiet {
+        border-color: var(--line);
+        background: transparent;
+        color: var(--ink);
+      }
+
+      .btn-quiet:hover {
+        border-color: var(--ink);
+      }
+
+      .facts {
+        display: grid;
+        gap: 0;
+        margin: 0 16px;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .facts div {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 12px 0;
+      }
+
+      .facts div + div {
+        border-top: 1px solid var(--line);
+      }
+
+      .facts strong {
+        font: 500 15px/1.3 var(--serif);
+      }
+
+      .facts span {
+        color: var(--muted);
+        font-size: 12px;
+        text-align: right;
+      }
+
+      .section {
+        padding: 34px 0 0;
+      }
+
+      .section-pad {
+        padding-inline: 16px;
+      }
+
+      .section-head {
+        padding: 0 16px;
+        margin-bottom: 16px;
+      }
+
+      h2 {
+        margin: 0;
+        font: 400 28px/1.1 var(--serif);
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+
+      .section-head p {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .rail {
+        display: flex;
+        gap: 12px;
+        margin: 0;
+        padding: 2px 16px 12px;
+        overflow-x: auto;
+        list-style: none;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+      }
+
+      .rail::-webkit-scrollbar {
+        display: none;
+      }
+
+      .rail li {
+        flex: 0 0 76%;
+        scroll-snap-align: start;
+      }
+
+      .piece {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--card);
+        overflow: hidden;
+      }
+
+      .piece-art {
+        position: relative;
+        display: grid;
+        place-items: center;
+        aspect-ratio: 5 / 4;
+        padding: 12px;
+        background: #ede4d5;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .piece-art svg {
+        width: 58%;
+        height: auto;
+      }
+
+      .status {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        padding: 3px 7px;
+        border-radius: 2px;
+        background: var(--card);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .status.is-open {
+        color: var(--sage);
+      }
+
+      .status.is-low {
+        color: var(--clay);
+      }
+
+      .piece-body {
+        padding: 14px 14px 16px;
+      }
+
+      .piece-title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .piece h3 {
+        margin: 0;
+        font: 500 20px/1.2 var(--serif);
+      }
+
+      .price {
+        flex: none;
+        color: var(--muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .piece p {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .rail-hint {
+        margin: 0;
+        padding: 0 16px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .studio {
+        margin-top: 34px;
+        padding: 28px 16px;
+        background: #ebe2d4;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .studio p {
+        margin: 12px 0 0;
+        color: var(--muted);
+      }
+
+      .studio-list {
+        display: grid;
+        gap: 0;
+        margin: 18px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .studio-list li {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 10px 0;
+        border-top: 1px solid #cfc3b1;
+      }
+
+      .studio-list li:last-child {
+        border-bottom: 1px solid #cfc3b1;
+      }
+
+      .studio-list b {
+        flex: none;
+        color: var(--clay);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+
+      .studio-list span {
+        font-size: 14px;
+      }
+
+      .signup-card {
+        margin: 0 16px;
+        padding: 20px 16px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--card);
+      }
+
+      .signup-card h3 {
+        margin: 0;
+        font: 500 21px/1.25 var(--serif);
+      }
+
+      .signup-card > p {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 14px;
+      }
+
+      .field label {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .field input,
+      .field select {
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 12px;
+        border: 1px solid #c5b8a6;
+        border-radius: 3px;
+        background: #fffdf9;
+        color: var(--ink);
+        font: 16px/1.4 var(--sans);
+      }
+
+      .field input:focus-visible,
+      .field select:focus-visible {
+        outline: 2px solid var(--clay);
+        outline-offset: 1px;
+        border-color: var(--clay);
+      }
+
+      .field input[aria-invalid="true"] {
+        border-color: #a33425;
+      }
+
+      .field-error {
+        margin: 10px 0 0;
+        color: #8f2c1e;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .signup-card .btn {
+        width: 100%;
+        margin-top: 16px;
+      }
+
+      .signup-success {
+        display: flex;
+        gap: 11px;
+        margin: 0;
+      }
+
+      .signup-success .tick {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--sage);
+        color: #fffaf3;
+        font-weight: 700;
+      }
+
+      .signup-success strong {
+        display: block;
+        font: 500 19px/1.3 var(--serif);
+      }
+
+      .signup-success span {
+        display: block;
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .visit {
+        margin-top: 34px;
+        padding: 28px 16px 30px;
+        background: var(--ink);
+        color: #f2eadc;
+      }
+
+      .visit .eyebrow {
+        color: #e5a37d;
+      }
+
+      .visit h2 {
+        color: #fbf5eb;
+      }
+
+      .visit dl {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 18px 0 0;
+      }
+
+      .visit dt {
+        color: #c9bfb1;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .visit dd {
+        margin: 4px 0 0;
+        color: #fbf5eb;
+        font-size: 13.5px;
+        line-height: 1.5;
+      }
+
+      .footer-note {
+        padding: 16px 16px 22px;
+        color: var(--muted);
+        font-size: 12px;
+        text-align: center;
+      }
+
+      .dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 20;
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--line);
+        background: rgba(251, 248, 242, 0.96);
+        backdrop-filter: blur(8px);
+      }
+
+      .dock-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: min(100%, 520px);
+        margin-inline: auto;
+      }
+
+      .dock-copy {
+        min-width: 0;
+      }
+
+      .dock-copy strong {
+        display: block;
+        font: 500 15px/1.25 var(--serif);
+      }
+
+      .dock-copy span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .dock .btn {
+        flex: none;
+        min-height: 44px;
+        padding: 0 16px;
+      }
+
+      @media (max-width: 480px) {
+        .page {
+          width: 100%;
+        }
+      }
+
+      @media (max-width: 350px) {
+        h1 {
+          font-size: 33px;
+        }
+
+        .rail li {
+          flex-basis: 86%;
+        }
+
+        .visit dl {
+          grid-template-columns: 1fr;
+        }
+
+        .dock-copy span {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+
+        * {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="Mira Ceramics home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          Mira Ceramics
+        </a>
+        <a class="top-link" href="#visit">Visit</a>
+      </header>
+
+      <main id="main">
+        <section id="top" aria-labelledby="hero-title">
+          <figure class="hero-art">
+            <svg viewBox="0 0 390 300" role="img" aria-label="Stoneware vase, bowl and cup on a sunlit shelf">
+              <rect width="390" height="300" fill="#e7dccb" />
+              <path d="M105 268V142a92 92 0 0 1 184 0v126Z" fill="#d8c3ad" />
+              <circle cx="296" cy="70" r="42" fill="#edd9bf" opacity="0.9" />
+              <path d="M42 244h306v8a4 4 0 0 1-4 4H46a4 4 0 0 1-4-4Z" fill="#b79c80" />
+              <ellipse cx="128" cy="246" rx="40" ry="5" fill="#8f7a65" opacity="0.22" />
+              <ellipse cx="204" cy="246" rx="45" ry="5" fill="#8f7a65" opacity="0.2" />
+              <ellipse cx="286" cy="246" rx="32" ry="4" fill="#8f7a65" opacity="0.2" />
+
+              <path d="M104 244c-17-27-13-62 10-78v-20h24v20c23 16 27 51 10 78Z" fill="#a85736" />
+              <path d="M114 164c9 6 20 6 28 0" fill="none" stroke="#d8a37f" stroke-width="2.4" stroke-linecap="round" />
+              <path d="M106 204c13 6 28 6 42 0" fill="none" stroke="#cf8f68" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+              <path d="M115 144h22" stroke="#7f3a20" stroke-width="2.5" stroke-linecap="round" />
+
+              <path d="M162 220c4 16 17 26 44 26s40-10 44-26Z" fill="#64745c" />
+              <ellipse cx="206" cy="220" rx="44" ry="8" fill="#7d8f73" />
+              <ellipse cx="206" cy="220" rx="35" ry="5" fill="#4f5e49" />
+              <path d="M192 249h28" stroke="#3f4b3a" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="199" cy="238" r="2" fill="#a9b79f" />
+              <circle cx="213" cy="232" r="1.5" fill="#a9b79f" />
+
+              <path d="M262 244l6-44h38l6 44Z" fill="#d8c5a7" />
+              <path d="M306 208c25 0 25 24 0 24" fill="none" stroke="#d8c5a7" stroke-width="8" stroke-linecap="round" />
+              <ellipse cx="287" cy="199" rx="19" ry="4.5" fill="#b89e7d" />
+              <ellipse cx="287" cy="199" rx="14" ry="2.6" fill="#8f775a" />
+              <path d="M268 226c12 4 25 4 37 0" fill="none" stroke="#b49b7b" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </figure>
+
+          <div class="hero-copy">
+            <p class="eyebrow">Small-batch stoneware · Bandung</p>
+            <h1 id="hero-title">Made slowly, for everyday rituals.</h1>
+            <p class="lead">
+              Cups, bowls and vases thrown by hand in a one-room studio, fired to cone ten and
+              released in a small kiln opening each month.
+            </p>
+            <div class="stack-actions">
+              <a class="btn btn-primary" href="#kiln-list">Join the kiln list</a>
+              <a class="btn btn-quiet" href="#collection">Browse Kiln 14</a>
+            </div>
+          </div>
+        </section>
+
+        <section aria-label="Studio facts">
+          <div class="facts">
+            <div>
+              <strong>Thrown by hand</strong>
+              <span>One at a time on the wheel</span>
+            </div>
+            <div>
+              <strong>Food-safe glazes</strong>
+              <span>Lead-free, mixed in studio</span>
+            </div>
+            <div>
+              <strong>Collect or ship</strong>
+              <span>Bandung pickup · 3–5 day send</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="collection" aria-labelledby="collection-title">
+          <div class="section-head">
+            <p class="eyebrow">Kiln 14 · December</p>
+            <h2 id="collection-title">From the current firing</h2>
+            <p>Small glaze differences are part of the process.</p>
+          </div>
+          <ul class="rail" aria-label="Pieces in the current firing">
+            <li>
+              <article class="piece">
+                <div class="piece-art">
+                  <span class="status is-open">Available</span>
+                  <svg viewBox="0 0 180 150" role="img" aria-label="Sand-colored cup with a rounded handle">
+                    <ellipse cx="90" cy="132" rx="48" ry="6" fill="#8f7a65" opacity="0.2" />
+                    <path d="M56 128l8-72h52l8 72Z" fill="#d8c5a7" />
+                    <path d="M124 70c34 0 34 34 0 34" fill="none" stroke="#d8c5a7" stroke-width="11" stroke-linecap="round" />
+                    <ellipse cx="90" cy="56" rx="26" ry="6" fill="#b89e7d" />
+                    <ellipse cx="90" cy="56" rx="19" ry="3.5" fill="#8f775a" />
+                    <path d="M63 96c18 7 36 7 54 0" fill="none" stroke="#b49b7b" stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                </div>
+                <div class="piece-body">
+                  <div class="piece-title-row">
+                    <h3>Morning Cup</h3>
+                    <span class="price">Rp 180.000</span>
+                  </div>
+                  <p>240 ml cup with a wide handle. Sand glaze, raw clay foot.</p>
+                </div>
+              </article>
+            </li>
+            <li>
+              <article class="piece">
+                <div class="piece-art">
+                  <span class="status is-low">2 left</span>
+                  <svg viewBox="0 0 180 150" role="img" aria-label="Green pouring bowl with a small spout">
+                    <ellipse cx="90" cy="132" rx="58" ry="6" fill="#8f7a65" opacity="0.2" />
+                    <path d="M27 84c4 26 24 44 63 44s59-18 63-44Z" fill="#64745c" />
+                    <ellipse cx="90" cy="84" rx="63" ry="13" fill="#7d8f73" />
+                    <ellipse cx="90" cy="84" rx="50" ry="8" fill="#4f5e49" />
+                    <path d="M70 128h40" stroke="#3f4b3a" stroke-width="3" stroke-linecap="round" />
+                    <circle cx="80" cy="108" r="2.6" fill="#a9b79f" />
+                    <circle cx="102" cy="100" r="2" fill="#a9b79f" />
+                  </svg>
+                </div>
+                <div class="piece-body">
+                  <div class="piece-title-row">
+                    <h3>Pouring Bowl</h3>
+                    <span class="price">Rp 240.000</span>
+                  </div>
+                  <p>Wide sharing bowl with a pulled spout. Green ash glaze.</p>
+                </div>
+              </article>
+            </li>
+            <li>
+              <article class="piece">
+                <div class="piece-art">
+                  <span class="status">Sold out</span>
+                  <svg viewBox="0 0 180 150" role="img" aria-label="Rust-colored tall vase with a narrow neck">
+                    <ellipse cx="90" cy="136" rx="44" ry="6" fill="#8f7a65" opacity="0.2" />
+                    <path d="M50 132c-24-38-16-90 18-112V6h44v14c34 22 42 74 18 112Z" fill="#a85736" />
+                    <path d="M64 14c12 8 40 8 52 0" fill="none" stroke="#d8a37f" stroke-width="3" stroke-linecap="round" />
+                    <path d="M56 68c20 9 48 9 68 0" fill="none" stroke="#cf8f68" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+                    <path d="M68 20h44" stroke="#7f3a20" stroke-width="3" stroke-linecap="round" />
+                  </svg>
+                </div>
+                <div class="piece-body">
+                  <div class="piece-title-row">
+                    <h3>Tall Vase</h3>
+                    <span class="price">Rp 420.000</span>
+                  </div>
+                  <p>Rust glaze breaking over the shoulder. 32 cm tall.</p>
+                </div>
+              </article>
+            </li>
+          </ul>
+          <p class="rail-hint">Swipe to browse the firing.</p>
+        </section>
+
+        <section class="studio" id="studio" aria-labelledby="studio-title">
+          <p class="eyebrow">Inside the studio</p>
+          <h2 id="studio-title">One room, one kiln, a lot of patience.</h2>
+          <p>
+            Mira throws beside the studio window. Pieces dry for a week, get trimmed and bisque-fired,
+            then wait for a glaze test to pass before the next firing.
+          </p>
+          <ul class="studio-list" aria-label="How a piece is made">
+            <li><b>01</b><span>Throw and trim on the wheel</span></li>
+            <li><b>02</b><span>Slow dry for seven to ten days</span></li>
+            <li><b>03</b><span>Bisque fire to 1000°C</span></li>
+            <li><b>04</b><span>Glaze, fire to cone ten, cool for a day</span></li>
+          </ul>
+        </section>
+
+        <section class="section" id="kiln-list" aria-labelledby="kiln-title">
+          <div class="section-head">
+            <p class="eyebrow">Kiln 15 · January</p>
+            <h2 id="kiln-title">Hear about the next firing first.</h2>
+            <p>Kiln openings are small and often claimed within a day.</p>
+          </div>
+          <div class="signup-card" id="signup">
+            <form id="kiln-form" novalidate>
+              <h3>Join the kiln list</h3>
+              <p>Two emails a month at most. Unsubscribe any time.</p>
+              <div class="field">
+                <label for="email">Email address</label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="you@example.com"
+                  aria-describedby="email-error"
+                />
+              </div>
+              <div class="field">
+                <label for="interest">Hoping for <span aria-hidden="true">(optional)</span></label>
+                <select id="interest" name="interest">
+                  <option value="anything">Anything from the next kiln</option>
+                  <option value="cup">Morning Cup</option>
+                  <option value="bowl">Pouring Bowl</option>
+                  <option value="vase">Tall Vase</option>
+                </select>
+              </div>
+              <p class="field-error" id="email-error" role="alert" hidden></p>
+              <button class="btn btn-primary" type="submit">Join the kiln list</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="visit" id="visit" aria-labelledby="visit-title">
+          <p class="eyebrow">Visit</p>
+          <h2 id="visit-title">Come see the shelf in person.</h2>
+          <dl>
+            <div>
+              <dt>Address</dt>
+              <dd>14 Jalan Cempaka<br />Bandung 40115</dd>
+            </div>
+            <div>
+              <dt>Open</dt>
+              <dd>Thu–Sat, 10:00–17:00<br />Other days by appointment</dd>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd>hello@mira.example</dd>
+            </div>
+            <div>
+              <dt>Collect</dt>
+              <dd>Free from the studio<br />Shipping from Rp 35.000</dd>
+            </div>
+          </dl>
+        </section>
+
+        <p class="footer-note">Mira Ceramics · Demo prototype for Taskvas</p>
+      </main>
+    </div>
+
+    <div class="dock">
+      <div class="dock-inner">
+        <div class="dock-copy">
+          <strong>Kiln 15 opens in January</strong>
+          <span>Join the list for first pick</span>
+        </div>
+        <a class="btn btn-primary" href="#kiln-list">Join list</a>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const form = document.getElementById('kiln-form');
+        const email = document.getElementById('email');
+        const error = document.getElementById('email-error');
+        const dock = document.querySelector('.dock');
+
+        function showError(message) {
+          error.textContent = message;
+          error.hidden = false;
+          email.setAttribute('aria-invalid', 'true');
+          email.focus();
+        }
+
+        function clearError() {
+          error.textContent = '';
+          error.hidden = true;
+          email.removeAttribute('aria-invalid');
+        }
+
+        email.addEventListener('input', function () {
+          if (!error.hidden) clearError();
+        });
+
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+          const value = email.value.trim();
+          if (!value) {
+            showError('Enter an email address so we know where to send the kiln note.');
+            return;
+          }
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
+            showError('That email address does not look complete. Check it and try again.');
+            return;
+          }
+          clearError();
+          const interest = document.getElementById('interest');
+          const choice = interest.options[interest.selectedIndex].text;
+          const success = document.createElement('div');
+          success.className = 'signup-success';
+          success.setAttribute('role', 'status');
+          success.setAttribute('tabindex', '-1');
+
+          const tick = document.createElement('span');
+          tick.className = 'tick';
+          tick.setAttribute('aria-hidden', 'true');
+          tick.textContent = '✓';
+
+          const text = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = 'You are on the list.';
+          const detail = document.createElement('span');
+          detail.textContent =
+            'We will write to ' + value + ' when Kiln 15 is ready — ' + choice.toLowerCase() + '.';
+          text.append(title, detail);
+          success.append(tick, text);
+
+          form.replaceWith(success);
+          success.focus();
+          if (dock) dock.hidden = true;
+        });
+      })();
+    </script>
+  </body>
+</html>
