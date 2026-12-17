@@ -184,7 +184,8 @@ A warm darkroom palette: carbon room, warm bone ink, one safelight accent, and t
 
 ### Hierarchy
 - **Project title** (650, 22px, 1.2, -0.02em): project name above the board; drops to 20px at ≤860px.
-- **Placeholder heading** (600, 20px, -0.015em): Canvas and Archive placeholders.
+- **Archive view title** (650, 22px, -0.02em): reuses the project title scale above the archive list; item names sit at 17px/600, -0.01em.
+- **Placeholder heading** (600, 20px, -0.015em): generic placeholder blocks.
 - **Card title** (600, 13.5px, 1.3, -0.005em): task title, wraps to two or more lines without truncation.
 - **Body** (400, 14px, 1.5): base text.
 - **Card description** (400, 12.5px, 1.45, 2-line clamp): optional task description.
@@ -263,6 +264,9 @@ Character: the contact sheet itself, full scale and rearrangeable. Each prototyp
 ### Canvas Interaction, Persistence & Shortcuts
 Character: camera moves that never tax the frames, and edits that survive a refresh. Double-click a frame (or choose `Interact`) to enter interaction for that single frame: the stage gets `.has-interaction`, the frame gets `.is-interacting` with an amber inset ring, its iframe flips to `pointer-events: auto` and `tabindex="0"`, and the menu item reads `Done`. Clicking the label, the `Done` item, or pressing Escape leaves interaction. Dragging a frame queues a debounced save (600ms) through `PUT /api/projects/:slug/canvas`; the payload keeps every prototype's saved frames, writes the dragged prototype's three resolved positions, and updates `canvas.json` atomically. Save state is reported inline and a failed save keeps the payload for `Retry save`. Pending saves flush on project switch and `pagehide`. Drag the background to pan; hold Space and drag to pan even over a frame; non-modifier wheel/two-finger scroll pans; Ctrl/⌘ + wheel or trackpad pinch zooms anchored at the cursor; two-pointer touch pinch zooms and pans around the midpoint. While navigating, the stage adds `.is-navigating`, shows the transparent `#canvas-overlay` above iframes (`pointer-events: auto`) and forces iframes to `pointer-events: none`; the state clears 140ms after the last wheel/pointer end. Toolbar `−`/`+` step ×1.2 around stage centre; the zoom readout resets to 100%; `Fit` re-fits. Keyboard when Canvas is active and not typing: `0` fit, `+`/`=` zoom in, `-` zoom out, Space enables pan, Escape closes a frame menu or cancels a drag/interaction. Resizing refits only while the view is untouched.
 
+### Archive View
+Character: the contact sheet's cold-storage drawer, ordered like a ledger. Header mirrors the board project head (`Archive` eyebrow, `Archived projects` title, one-line description, mono summary `N archives · total size`, `Refresh` button). Each archive is a flat hairline-separated row (no cards, no shadows): project name + slug pill + optional `Active project` flag in Done Green when the slug still exists in the topbar picker, a mono sub-line with local archived date and the `YYYY/MM/DD/<slug>.zip` path, an optional note, and a mono label/value meta row (`Tasks N (M done)`, `Prototypes`, `Size`). Right-aligned actions are a `Download` anchor pointing at `/api/archives/<encoded file>/download` and a `Restore` disclosure button (`aria-expanded`). Confirm opens an inline amber-tinted panel under the row (summary of tasks/prototypes to extract, `Cancel`, primary `Restore project`); focus moves to the confirm button and returns to `Restore` on cancel. Busy rows dim and disable actions, the confirm primary reads `Restoring…`. A failed restore (e.g. HTTP 409 for an active slug) keeps the row and shows its message inline in Blocked Red (`.archive-row-error`, `role="alert"`). Success shows a Done-Green notice above the list (`Restored "Name" as an active project.`) with `Open board` (focus target) and `Dismiss`, refreshes the archive list, project picker, and loads the restored project. List loading/error/empty states follow board patterns; rows stack to one column at ≤860px with left-aligned actions. Download URL building, date/byte formatting, and newest-first sorting live in `web/archive.js`.
+
 ### Motion
 Restrained and interruptible: 120ms ease on card border/translate only. State changes are immediate (no fades, no reveals). `prefers-reduced-motion: reduce` collapses all transitions and scroll behaviour to 0.01ms.
 
@@ -277,6 +281,7 @@ Restrained and interruptible: 120ms ease on card border/translate only. State ch
 - **Do** save frame moves through the debounced canvas endpoint; a drag that looks placed must survive a reload.
 - **Do** keep the canvas live (pan, zoom, grid, fit) for projects with zero prototypes; never replace the stage with a blocking message.
 - **Do** keep the transparent overlay active during pan/zoom and clear it when navigation settles.
+- **Do** keep archive restore two-step with inline confirmation, surface active-slug conflicts in the row, and refresh the project picker after a successful restore.
 - **Don't** add shadows, glassmorphism, gradients, or repeating-stripe textures; depth is tonal and flat (the adaptive graph-paper grid is a spatial reference, not decoration).
 - **Don't** use the photography vocabulary to fake features — frames stand for prototypes and nothing else.
 - **Don't** hide cards to signal state; Done and Blocked cards remain fully legible in their columns.

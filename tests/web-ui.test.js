@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  archiveDownloadUrl,
+  formatArchiveDate,
+  formatBytes,
+  sortArchives,
+} from '../web/archive.js';
 import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/board.js';
 import {
   FIT_PADDING,
@@ -91,6 +97,47 @@ test('board helpers group tasks into four columns with prototype counts', () => 
   assert.equal(pluralize(0, 'task'), '0 tasks');
   assert.equal(pluralize(1, 'task'), '1 task');
   assert.equal(pluralize(2, 'prototype'), '2 prototypes');
+});
+
+test('archive helpers format metadata, sort newest first, and encode download paths', () => {
+  assert.equal(
+    archiveDownloadUrl('2026/12/17/demo.zip'),
+    '/api/archives/2026/12/17/demo.zip/download'
+  );
+  assert.equal(
+    archiveDownloadUrl('2026/12/17/demo 2.zip'),
+    '/api/archives/2026/12/17/demo%202.zip/download'
+  );
+  assert.equal(archiveDownloadUrl(''), '');
+  assert.equal(archiveDownloadUrl(null), '');
+
+  const sorted = sortArchives([
+    { file: '2026/12/15/old.zip', archivedAt: '2026-12-15T10:00:00.000Z' },
+    { file: '2026/12/17/new.zip', archivedAt: '2026-12-17T10:00:00.000Z' },
+    { file: '2026/12/16/tie-b.zip', archivedAt: '2026-12-16T10:00:00.000Z' },
+    { file: '2026/12/16/tie-a.zip', archivedAt: '2026-12-16T10:00:00.000Z' },
+  ]);
+  assert.deepEqual(
+    sorted.map((archive) => archive.file),
+    [
+      '2026/12/17/new.zip',
+      '2026/12/16/tie-b.zip',
+      '2026/12/16/tie-a.zip',
+      '2026/12/15/old.zip',
+    ]
+  );
+  assert.deepEqual(sortArchives(null), []);
+
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(20480), '20 KB');
+  assert.equal(formatBytes(1572864), '1.5 MB');
+  assert.equal(formatBytes(undefined), '');
+
+  assert.equal(formatArchiveDate('not a date'), 'Unknown date');
+  assert.equal(formatArchiveDate(undefined), 'Unknown date');
+  assert.match(formatArchiveDate('2026-12-17T07:10:00.000Z'), /2026/);
 });
 
 test('frame slots show up to three prototype frames with overflow count', () => {
@@ -398,6 +445,13 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="view-board"/);
   assert.match(html, /id="view-canvas"/);
   assert.match(html, /id="view-archive"/);
+  assert.match(html, /id="archive-summary"/);
+  assert.match(html, /id="archive-refresh"/);
+  assert.match(html, /id="archive-notice"/);
+  assert.match(html, /id="archive-error"/);
+  assert.match(html, /id="archive-empty"/);
+  assert.match(html, /id="archive-list"/);
+  assert.match(html, /Archived projects/);
   assert.match(html, /id="warnings"/);
   assert.match(html, /id="board"/);
   assert.match(html, /id="sheet-strip"/);
@@ -449,6 +503,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.canvas-save\.is-error/);
   assert.match(styles, /\.frame-menu-btn\s*\{/);
   assert.match(styles, /\.canvas-message\.is-passive/);
+  assert.match(styles, /\.archive-item\s*\{/);
+  assert.match(styles, /\.archive-confirm\s*\{/);
+  assert.match(styles, /\.archive-row-error\s*\{/);
   assert.match(styles, /@media \(max-width: 860px\)/);
 
   const app = await fetch(`${url}/app.js`);
@@ -459,6 +516,14 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(appSource, /from '\/board\.js'/);
   assert.match(appSource, /from '\/task-form\.js'/);
   assert.match(appSource, /from '\/canvas\.js'/);
+  assert.match(appSource, /from '\/archive\.js'/);
+  assert.match(appSource, /getArchives/);
+  assert.match(appSource, /restoreArchive/);
+  assert.match(appSource, /archiveDownloadUrl/);
+  assert.match(appSource, /Archived projects|No archives yet/);
+  assert.match(appSource, /Restore project/);
+  assert.match(appSource, /Restoring…/);
+  assert.match(appSource, /loadArchives/);
   assert.match(appSource, /createCanvasView/);
   assert.match(appSource, /canvasView\.update/);
   assert.match(appSource, /onSaveCanvas/);
@@ -485,7 +550,19 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(apiSource, /export function updateTask/);
   assert.match(apiSource, /export function deleteTask/);
   assert.match(apiSource, /export function saveCanvas/);
+  assert.match(apiSource, /export function getArchives/);
+  assert.match(apiSource, /export function restoreArchive/);
+  assert.match(apiSource, /\/api\/archives\/restore/);
   assert.match(apiSource, /\/canvas`/);
+
+  const archiveHelper = await fetch(`${url}/archive.js`);
+  assert.equal(archiveHelper.status, 200);
+  assert.match(archiveHelper.headers.get('content-type'), /javascript/);
+  const archiveSource = await archiveHelper.text();
+  assert.match(archiveSource, /export function archiveDownloadUrl/);
+  assert.match(archiveSource, /export function sortArchives/);
+  assert.match(archiveSource, /export function formatArchiveDate/);
+  assert.match(archiveSource, /export function formatBytes/);
 
   const form = await fetch(`${url}/task-form.js`);
   assert.equal(form.status, 200);

@@ -145,14 +145,26 @@
           data-view="archive"
           hidden
         >
-          <div class="placeholder">
-            <p class="eyebrow">Archive</p>
-            <h2>Archived projects</h2>
-            <p>
-              Archived projects will be listed here with download and restore actions in the next
-              tasks.
-            </p>
+          <div class="archive-head">
+            <div class="project-head">
+              <div class="project-head-text">
+                <p class="eyebrow">Archive</p>
+                <h1 class="project-name">Archived projects</h1>
+                <p class="project-desc">
+                  Finished projects packed as verified zips. Download a copy or restore one as an
+                  active project.
+                </p>
+                <p class="archive-summary" id="archive-summary"></p>
+              </div>
+              <div class="project-actions">
+                <button type="button" class="btn" id="archive-refresh">Refresh</button>
+              </div>
+            </div>
           </div>
+          <div id="archive-notice" class="archive-notice" role="status" aria-live="polite" hidden></div>
+          <div id="archive-error" class="error-banner" role="alert" hidden></div>
+          <div id="archive-empty" class="empty-state" hidden></div>
+          <div id="archive-list" class="archive-list" aria-live="polite"></div>
         </section>
       </main>
     </div>

@@ -62,6 +62,13 @@ export function getArchives() {
   return apiFetch('/api/archives');
 }
 
+export function restoreArchive(file) {
+  return apiFetch('/api/archives/restore', {
+    method: 'POST',
+    body: { file },
+  });
+}
+
 export function createTask(slug, input) {
   return apiFetch(`/api/projects/${encodeURIComponent(slug)}/tasks`, {
     method: 'POST',

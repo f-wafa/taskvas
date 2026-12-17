@@ -1,4 +1,14 @@
-import { createTask, deleteTask, getProject, getProjects, saveCanvas, updateTask } from '/api.js';
+import {
+  createTask,
+  deleteTask,
+  getArchives,
+  getProject,
+  getProjects,
+  restoreArchive,
+  saveCanvas,
+  updateTask,
+} from '/api.js';
+import { archiveDownloadUrl, formatArchiveDate, formatBytes, sortArchives } from '/archive.js';
 import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
 import { createCanvasView } from '/canvas.js';
 import {
@@ -21,6 +31,14 @@ const state = {
   requestSeq: 0,
   editor: null,
   mutating: false,
+  archives: [],
+  archivesLoaded: false,
+  archivesLoading: false,
+  archivesError: null,
+  archiveConfirm: null,
+  archiveBusy: null,
+  archiveErrors: {},
+  archiveNotice: null,
 };
 
 const els = {
@@ -55,6 +73,12 @@ const els = {
   taskDialogFoot: document.getElementById('task-dialog-foot'),
   taskCancelBtn: document.getElementById('task-cancel-btn'),
   taskSubmitBtn: document.getElementById('task-submit-btn'),
+  archiveSummary: document.getElementById('archive-summary'),
+  archiveRefresh: document.getElementById('archive-refresh'),
+  archiveNotice: document.getElementById('archive-notice'),
+  archiveError: document.getElementById('archive-error'),
+  archiveEmpty: document.getElementById('archive-empty'),
+  archiveList: document.getElementById('archive-list'),
 };
 
 const canvasView = createCanvasView(document.getElementById('view-canvas'), {
@@ -134,6 +158,7 @@ function setTab(tab, { updateHash = true, focus = false } = {}) {
     view.hidden = view.dataset.view !== tab;
   }
   if (canvasView) canvasView.setActive(tab === 'canvas');
+  if (tab === 'archive' && !state.archivesLoaded && !state.archivesLoading) loadArchives();
 }
 
 function wireTabs() {
@@ -761,16 +786,342 @@ function renderCanvasView() {
   canvasView.update({ slug: project.slug, project, prototypes, canvas, warnings });
 }
 
+async function loadArchives() {
+  if (state.archivesLoading) return;
+  state.archivesLoading = true;
+  state.archivesError = null;
+  state.archiveConfirm = null;
+  state.archiveErrors = {};
+  renderArchiveView();
+  try {
+    const data = await getArchives();
+    state.archives = sortArchives(Array.isArray(data) ? data : []);
+    state.archivesLoaded = true;
+  } catch (error) {
+    state.archivesError = error.message || 'Could not load archives.';
+  } finally {
+    state.archivesLoading = false;
+    renderArchiveView();
+  }
+}
+
+function beginArchiveRestore(file) {
+  if (state.archiveBusy) return;
+  state.archiveConfirm = file;
+  const next = { ...state.archiveErrors };
+  delete next[file];
+  state.archiveErrors = next;
+  renderArchiveView();
+  const confirmButton = els.archiveList.querySelector('[data-archive-confirm]');
+  if (confirmButton) confirmButton.focus();
+}
+
+function cancelArchiveRestore(file) {
+  if (state.archiveBusy) return;
+  state.archiveConfirm = null;
+  const next = { ...state.archiveErrors };
+  delete next[file];
+  state.archiveErrors = next;
+  renderArchiveView();
+  const buttons = [...els.archiveList.querySelectorAll('[data-archive-restore]')];
+  const target = buttons.find((button) => button.dataset.archiveRestore === file);
+  if (target) target.focus();
+}
+
+async function refreshAfterRestore(slug) {
+  try {
+    const projects = await getProjects();
+    if (Array.isArray(projects)) state.projects = projects;
+    if (state.projects.some((project) => project.slug === slug)) populateProjectSelect();
+  } catch {
+    // The restore succeeded; keep the existing project list when refresh fails.
+  }
+  await loadProject(slug);
+}
+
+async function confirmArchiveRestore(file) {
+  if (state.archiveBusy) return;
+  const archive = state.archives.find((item) => item.file === file);
+  if (!archive) return;
+  state.archiveBusy = file;
+  const next = { ...state.archiveErrors };
+  delete next[file];
+  state.archiveErrors = next;
+  renderArchiveView();
+  try {
+    const result = await restoreArchive(file);
+    state.archiveBusy = null;
+    state.archiveConfirm = null;
+    state.archiveNotice = {
+      slug: result.slug,
+      name: (result.manifest && result.manifest.name) || result.slug,
+    };
+    await refreshAfterRestore(result.slug);
+    await loadArchives();
+    render();
+    const openButton = els.archiveNotice.querySelector('button');
+    if (openButton) openButton.focus();
+  } catch (error) {
+    state.archiveBusy = null;
+    state.archiveConfirm = null;
+    state.archiveErrors = {
+      ...state.archiveErrors,
+      [file]: error.message || 'Could not restore the archive.',
+    };
+    renderArchiveView();
+    const buttons = [...els.archiveList.querySelectorAll('[data-archive-restore]')];
+    const target = buttons.find((button) => button.dataset.archiveRestore === file);
+    if (target) target.focus();
+  }
+}
+
+function renderArchiveItem(archive) {
+  const file = archive.file || '';
+  const name = archive.name || archive.slug || 'Untitled project';
+  const confirms = state.archiveConfirm === file;
+  const busy = state.archiveBusy === file;
+  const anyBusy = Boolean(state.archiveBusy);
+  const active = state.projects.some((project) => project.slug === archive.slug);
+  const rowError = state.archiveErrors[file];
+  const counts = archive.counts || {};
+  const taskCount = Number(counts.tasks) || 0;
+  const doneCount = Number(counts.done) || 0;
+  const prototypeCount = Number(counts.prototypes) || 0;
+
+  const actions = h(
+    'div',
+    { class: 'archive-actions' },
+    h(
+      'a',
+      {
+        class: 'btn',
+        href: archiveDownloadUrl(file),
+        download: '',
+        aria: { label: `Download ${name} archive` },
+      },
+      'Download'
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn',
+        dataset: { archiveRestore: file },
+        disabled: anyBusy,
+        aria: { expanded: confirms ? 'true' : 'false' },
+        onClick: () => (confirms ? cancelArchiveRestore(file) : beginArchiveRestore(file)),
+      },
+      'Restore'
+    )
+  );
+
+  return h(
+    'article',
+    {
+      class: `archive-item${busy ? ' is-busy' : ''}`,
+      dataset: { archiveFile: file, slug: archive.slug || '' },
+    },
+    h(
+      'div',
+      { class: 'archive-item-main' },
+      h(
+        'div',
+        { class: 'archive-title-row' },
+        h('h2', { class: 'archive-name' }, name),
+        archive.slug ? h('span', { class: 'slug-pill' }, archive.slug) : null,
+        active ? h('span', { class: 'archive-flag' }, 'Active project') : null
+      ),
+      h(
+        'p',
+        { class: 'archive-sub' },
+        h('time', { datetime: archive.archivedAt || '' }, formatArchiveDate(archive.archivedAt)),
+        h('span', { class: 'archive-sep', aria: { hidden: 'true' } }, '/'),
+        h('code', { class: 'archive-file' }, file)
+      ),
+      archive.note ? h('p', { class: 'archive-note' }, archive.note) : null,
+      h(
+        'dl',
+        { class: 'archive-meta' },
+        h(
+          'div',
+          {},
+          h('dt', {}, 'Tasks'),
+          h(
+            'dd',
+            {},
+            String(taskCount),
+            h('span', {}, ` (${doneCount} done)`)
+          )
+        ),
+        h(
+          'div',
+          {},
+          h('dt', {}, 'Prototypes'),
+          h('dd', {}, String(prototypeCount))
+        ),
+        archive.size !== undefined
+          ? h(
+              'div',
+              {},
+              h('dt', {}, 'Size'),
+              h('dd', {}, formatBytes(archive.size) || '—')
+            )
+          : null
+      )
+    ),
+    actions,
+    confirms
+      ? h(
+          'div',
+          { class: 'archive-confirm' },
+          h(
+            'p',
+            {},
+            `Restore "${name}" (${archive.slug}) as an active project? Its ` +
+              `${pluralize(taskCount, 'task')} and ${pluralize(prototypeCount, 'prototype')} ` +
+              'will be extracted into the hub.'
+          ),
+          h(
+            'div',
+            { class: 'archive-confirm-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn',
+                disabled: anyBusy,
+                onClick: () => cancelArchiveRestore(file),
+              },
+              'Cancel'
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn btn-primary',
+                dataset: { archiveConfirm: file },
+                disabled: anyBusy,
+                onClick: () => confirmArchiveRestore(file),
+              },
+              busy ? 'Restoring…' : 'Restore project'
+            )
+          )
+        )
+      : null,
+    rowError ? h('p', { class: 'archive-row-error', role: 'alert' }, rowError) : null
+  );
+}
+
+function renderArchiveView() {
+  if (!els.archiveList) return;
+  els.archiveSummary.replaceChildren();
+  els.archiveNotice.replaceChildren();
+  els.archiveNotice.hidden = true;
+  els.archiveError.replaceChildren();
+  els.archiveError.hidden = true;
+  els.archiveEmpty.replaceChildren();
+  els.archiveEmpty.hidden = true;
+  els.archiveList.replaceChildren();
+  if (els.archiveRefresh) {
+    els.archiveRefresh.disabled = state.archivesLoading || Boolean(state.archiveBusy);
+  }
+
+  const totalSize = state.archives.reduce((sum, archive) => sum + (Number(archive.size) || 0), 0);
+  if (state.archivesLoaded) {
+    els.archiveSummary.textContent =
+      `${pluralize(state.archives.length, 'archive')}` +
+      (totalSize > 0 ? ` · ${formatBytes(totalSize)}` : '');
+  } else if (state.archivesLoading) {
+    els.archiveSummary.textContent = 'Loading archives…';
+  }
+
+  if (state.archiveNotice) {
+    els.archiveNotice.hidden = false;
+    const { name, slug } = state.archiveNotice;
+    els.archiveNotice.append(
+      h('span', { class: 'archive-notice-text' }, `Restored "${name}" as an active project.`),
+      h(
+        'div',
+        { class: 'archive-notice-actions' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            onClick: () => {
+              setTab('board', { updateHash: true });
+            },
+          },
+          'Open board'
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            onClick: () => {
+              state.archiveNotice = null;
+              renderArchiveView();
+            },
+          },
+          'Dismiss'
+        )
+      )
+    );
+    if (slug) els.archiveNotice.dataset.slug = slug;
+  }
+
+  if (state.archivesError) {
+    els.archiveError.hidden = false;
+    els.archiveError.append(
+      h('span', { class: 'error-text' }, state.archivesError),
+      h('button', { type: 'button', class: 'btn btn-ghost', onClick: loadArchives }, 'Retry')
+    );
+  }
+
+  if (state.archivesLoading && !state.archivesLoaded) {
+    els.archiveList.append(
+      h('div', { class: 'loading-panel', role: 'status' }, 'Loading archives…')
+    );
+    return;
+  }
+
+  if (state.archivesLoaded && state.archives.length === 0) {
+    els.archiveEmpty.hidden = false;
+    els.archiveEmpty.append(
+      h('h2', {}, 'No archives yet'),
+      h(
+        'p',
+        {},
+        'Archive a finished project from the CLI: ',
+        h('code', {}, 'taskvas archive <slug> --note "…"')
+      )
+    );
+    return;
+  }
+
+  if (!state.archivesLoaded) return;
+  els.archiveList.append(...state.archives.map(renderArchiveItem));
+}
+
+function wireArchive() {
+  if (els.archiveRefresh) {
+    els.archiveRefresh.addEventListener('click', () => loadArchives());
+  }
+}
+
 function render() {
   renderBoardView();
   renderSheetStrip();
   renderCanvasView();
+  renderArchiveView();
 }
 
 function init() {
   wireTabs();
   wireProjectSelect();
   wireTaskDialog();
+  wireArchive();
   setTab(tabFromHash(), { updateHash: false });
   loadProjects();
 }
