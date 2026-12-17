@@ -36,7 +36,22 @@ repositories.
 
 ## Installation
 
-Install from source:
+### From npm
+
+Install the CLI globally:
+
+```sh
+npm install -g taskvas
+taskvas help
+```
+
+Or run it without a global install:
+
+```sh
+npx taskvas help
+```
+
+### From source
 
 ```sh
 git clone https://github.com/f-wafa/taskvas.git

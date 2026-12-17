@@ -36,11 +36,17 @@ test('README covers features, installation, quickstart, skill, hub architecture,
   ]) {
     assert.ok(readme.includes(command), `README does not mention ${command}`);
   }
+  assert.match(readme, /npm install -g taskvas/);
+  assert.match(readme, /npx taskvas help/);
   assert.match(readme, /\$TASKVAS_HOME/);
   assert.match(readme, /--hub <dir>/);
   assert.match(readme, /Reset position/);
   assert.match(readme, /Reset layout/);
   assert.match(readme, /\[MIT\]\(\.\/LICENSE\)/);
+
+  const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
+  assert.match(changelog, /First public release/);
 });
 
 test('LICENSE is MIT and package metadata points at the GitHub repository', () => {
@@ -59,6 +65,7 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
   assert.equal(pkg.homepage, 'https://github.com/f-wafa/taskvas#readme');
   assert.deepEqual(pkg.bugs, { url: 'https://github.com/f-wafa/taskvas/issues' });
   assert.ok(pkg.files.includes('LICENSE'));
+  assert.ok(pkg.files.includes('CHANGELOG.md'));
   assert.ok(pkg.files.includes('web'));
   assert.ok(pkg.files.includes('src'));
   assert.ok(pkg.files.includes('bin'));
