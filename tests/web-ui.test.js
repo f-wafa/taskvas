@@ -29,6 +29,8 @@ import {
   gridMetrics,
   layoutBounds,
   panBy,
+  resetAllFramePositions,
+  resetFramePosition,
   resolveLayout,
   zoomAt,
 } from '../web/canvas.js';
@@ -287,6 +289,81 @@ test('canvas layout helpers place three real-size frames per prototype', () => {
   assert.deepEqual(layoutBounds(fixed), { x: 40, y: 0, width: 2790, height: 1024 });
 });
 
+test('canvas resets a moved frame or every frame back to the auto layout', () => {
+  const first = { id: 'T-0001/login-v1', taskId: 'T-0001', slug: 'login-v1', hasMobile: true };
+  const second = { id: 'T-0002/home-v1', taskId: 'T-0002', slug: 'home-v1', hasMobile: false };
+  const layouts = resolveLayout([first, second], {
+    version: 1,
+    prototypes: {
+      [first.id]: { frames: { desktop: { x: 120, y: 80 }, tablet: { x: 900, y: 50 } } },
+      [second.id]: { frames: { mobile: { x: 22, y: 33 } } },
+    },
+  });
+
+  const single = resetFramePosition(layouts, first.id, 'desktop');
+  assert.equal(single.changed, true);
+  assert.deepEqual(
+    single.layouts.map((prototype) =>
+      prototype.frames.map((frame) => [frame.name, frame.x, frame.y])
+    ),
+    [
+      [
+        ['desktop', 0, 0],
+        ['tablet', 900, 50],
+        ['mobile', 2440, 0],
+      ],
+      [
+        ['desktop', 0, 1264],
+        ['tablet', 1600, 1264],
+        ['mobile', 22, 33],
+      ],
+    ]
+  );
+  assert.equal(single.layouts[0].frames[0].source, 'index.html');
+  assert.equal(single.layouts[0].frames[2].source, 'mobile.html');
+  assert.deepEqual(
+    layouts[0].frames.map((frame) => [frame.x, frame.y]),
+    [
+      [120, 80],
+      [900, 50],
+      [2440, 0],
+    ]
+  );
+  const unchangedFrame = resetFramePosition(single.layouts, first.id, 'desktop');
+  assert.equal(unchangedFrame.changed, false);
+  assert.equal(unchangedFrame.layouts, single.layouts);
+  assert.equal(resetFramePosition(layouts, 'missing/proto', 'desktop').changed, false);
+  assert.equal(resetFramePosition(layouts, first.id, 'unknown').changed, false);
+
+  const all = resetAllFramePositions(layouts);
+  assert.equal(all.changed, true);
+  assert.deepEqual(
+    all.layouts.map((prototype) =>
+      prototype.frames.map((frame) => [frame.name, frame.x, frame.y])
+    ),
+    [
+      [
+        ['desktop', 0, 0],
+        ['tablet', 1600, 0],
+        ['mobile', 2440, 0],
+      ],
+      [
+        ['desktop', 0, 1264],
+        ['tablet', 1600, 1264],
+        ['mobile', 2440, 1264],
+      ],
+    ]
+  );
+  assert.deepEqual(buildCanvasPayload(all.layouts, null).prototypes[second.id].frames, {
+    desktop: { x: 0, y: 1264 },
+    tablet: { x: 1600, y: 1264 },
+    mobile: { x: 2440, y: 1264 },
+  });
+  const unchangedAll = resetAllFramePositions(all.layouts);
+  assert.equal(unchangedAll.changed, false);
+  assert.deepEqual(resetAllFramePositions(), { layouts: [], changed: false });
+});
+
 test('canvas viewport math clamps zoom, anchors zoom, and fits bounds', () => {
   assert.equal(clampZoom(0.01), ZOOM_MIN);
   assert.equal(clampZoom(10), ZOOM_MAX);
@@ -472,6 +549,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="canvas-zoom-out"/);
   assert.match(html, /id="canvas-zoom-reset"/);
   assert.match(html, /id="canvas-fit"/);
+  assert.match(html, /id="canvas-reset-layout"/);
+  assert.match(html, /Reset layout/);
+  assert.match(html, /aria-label="Canvas controls"/);
   assert.match(html, /id="canvas-message"/);
   assert.match(html, /id="canvas-hint"/);
   assert.match(html, /id="canvas-save"/);
@@ -502,6 +582,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /--grid-cell/);
   assert.match(styles, /\.canvas-save\.is-error/);
   assert.match(styles, /\.frame-menu-btn\s*\{/);
+  assert.match(styles, /\.canvas-frame\.is-menu-open\s+\.canvas-frame-label\s*\{[^}]*overflow:\s*visible/);
+  assert.match(styles, /\.frame-menu-sep\s*\{/);
+  assert.match(styles, /\.tool-btn:disabled\s*\{/);
   assert.match(styles, /\.canvas-message\.is-passive/);
   assert.match(styles, /\.archive-item\s*\{/);
   assert.match(styles, /\.archive-confirm\s*\{/);
@@ -593,9 +676,15 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(canvasSource, /export function gridMetrics/);
   assert.match(canvasSource, /export function buildCanvasPayload/);
   assert.match(canvasSource, /export function centerViewport/);
+  assert.match(canvasSource, /export function resetAllFramePositions/);
+  assert.match(canvasSource, /export function resetFramePosition/);
   assert.match(canvasSource, /is-passive/);
   assert.match(canvasSource, /No prototypes yet/);
   assert.match(canvasSource, /frame-menu-btn/);
+  assert.match(canvasSource, /Reset position/);
+  assert.match(canvasSource, /frame-reset-item/);
+  assert.match(canvasSource, /canvas-reset-layout/);
+  assert.match(canvasSource, /handleResetLayout/);
   assert.match(canvasSource, /SAVE_DEBOUNCE_MS/);
   assert.match(canvasSource, /onSaveCanvas/);
 });

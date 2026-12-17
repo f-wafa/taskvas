@@ -84,6 +84,42 @@ export function resolveLayout(prototypes = [], canvas = null) {
   });
 }
 
+export function resetAllFramePositions(layouts = []) {
+  let changed = false;
+  const nextLayouts = layouts.map((prototype, index) => {
+    const auto = autoLayoutFrames(index);
+    const frames = (prototype.frames || []).map((frame) => {
+      const original = auto[frame.name];
+      if (!original) return frame;
+      if (frame.x === original.x && frame.y === original.y) return frame;
+      changed = true;
+      return { ...frame, x: original.x, y: original.y };
+    });
+    return { ...prototype, frames };
+  });
+  return { layouts: nextLayouts, changed };
+}
+
+export function resetFramePosition(layouts = [], prototypeId, frameName) {
+  const index = layouts.findIndex((prototype) => prototype && prototype.id === prototypeId);
+  if (index < 0) return { layouts, changed: false };
+  const original = autoLayoutFrames(index)[frameName];
+  if (!original) return { layouts, changed: false };
+  let changed = false;
+  const prototype = layouts[index];
+  const frames = (prototype.frames || []).map((frame) => {
+    if (frame.name !== frameName) return frame;
+    if (frame.x === original.x && frame.y === original.y) return frame;
+    changed = true;
+    return { ...frame, x: original.x, y: original.y };
+  });
+  if (!changed) return { layouts, changed: false };
+  const nextLayouts = layouts.map((entry, i) =>
+    i === index ? { ...prototype, frames } : entry
+  );
+  return { layouts: nextLayouts, changed: true };
+}
+
 export function layoutBounds(layouts = []) {
   let minX = Infinity;
   let minY = Infinity;
@@ -272,7 +308,18 @@ function buildLabel(prototype, frame, frameEl, slug, handlers) {
   openItem.textContent = 'Open in new tab';
   openItem.dataset.action = 'open';
 
-  menu.append(interactItem, reloadItem, openItem);
+  const separator = document.createElement('div');
+  separator.className = 'frame-menu-sep';
+  separator.setAttribute('role', 'presentation');
+
+  const resetItem = document.createElement('button');
+  resetItem.type = 'button';
+  resetItem.className = 'frame-menu-item frame-reset-item';
+  resetItem.textContent = 'Reset position';
+  resetItem.dataset.action = 'reset';
+  resetItem.title = 'Move this frame back to its original layout position';
+
+  menu.append(interactItem, reloadItem, openItem, separator, resetItem);
 
   interactItem.addEventListener('click', () => {
     handlers.closeMenu({ focusTrigger: true });
@@ -285,12 +332,25 @@ function buildLabel(prototype, frame, frameEl, slug, handlers) {
   openItem.addEventListener('click', () => {
     handlers.closeMenu({ focusTrigger: true });
   });
+  resetItem.addEventListener('click', () => {
+    handlers.closeMenu({ focusTrigger: true });
+    handlers.resetFrame(prototype.id, frame.name);
+  });
   menuBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     handlers.toggleMenu(key, frameEl, menuBtn, menu);
   });
   label.addEventListener('pointerdown', (event) => {
     handlers.startFrameDrag(event, prototype.id, frame.name);
+  });
+  label.addEventListener('click', (event) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, .canvas-frame-menu')
+    ) {
+      return;
+    }
+    handlers.leaveInteract();
   });
 
   label.append(idSpan, viewSpan, sourceSpan, menuBtn, menu);
@@ -308,6 +368,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   const zoomInBtn = root.querySelector('#canvas-zoom-in');
   const zoomOutBtn = root.querySelector('#canvas-zoom-out');
   const fitBtn = root.querySelector('#canvas-fit');
+  const resetLayoutBtn = root.querySelector('#canvas-reset-layout');
   const saveEl = root.querySelector('#canvas-save');
   const saveRetryBtn = root.querySelector('#canvas-save-retry');
   const messageEl = root.querySelector('#canvas-message');
@@ -515,6 +576,10 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     setInteract(prototypeId, frameName, !(interacting && interacting.key === key));
   }
 
+  function leaveInteract() {
+    if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
+  }
+
   function reloadFrame(prototypeId, frameName) {
     if (!slug) return;
     const prototype = layouts.find((entry) => entry.id === prototypeId);
@@ -529,6 +594,27 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       el.classList.remove('is-reloading');
     }, 4000);
     iframe.src = frameUrl(slug, prototype, frameName);
+  }
+
+  function resetFrame(prototypeId, frameName) {
+    const result = resetFramePosition(layouts, prototypeId, frameName);
+    if (!result.changed) return;
+    layouts = result.layouts;
+    syncFramePositions();
+    queueSave(prototypeId);
+  }
+
+  function resetLayout() {
+    if (!active || !ready || layouts.length === 0) return;
+    cancelFrameDrag();
+    closeFrameMenu();
+    const result = resetAllFramePositions(layouts);
+    if (result.changed) {
+      layouts = result.layouts;
+      syncFramePositions();
+      queueSave();
+    }
+    fitToContent();
   }
 
   function locateFrame(prototypeId, frameName) {
@@ -685,7 +771,9 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       closeMenu: closeFrameMenu,
       toggleMenu: toggleFrameMenu,
       toggleInteract,
+      leaveInteract,
       reloadFrame,
+      resetFrame,
       startFrameDrag,
     };
 
@@ -809,6 +897,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     closeFrameMenu();
     world.replaceChildren();
     if (toolbar) toolbar.hidden = true;
+    if (resetLayoutBtn) resetLayoutBtn.disabled = true;
     if (hintEl) hintEl.hidden = true;
     stage.classList.remove('is-navigating', 'is-panning', 'is-space');
     fitted = false;
@@ -838,6 +927,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       localCanvas = buildCanvasPayload([], data.canvas);
     }
     layouts = resolveLayout(prototypes, localCanvas);
+    if (resetLayoutBtn) resetLayoutBtn.disabled = layouts.length === 0;
 
     if (projectLabel) {
       const name =
@@ -1211,6 +1301,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   const handleZoomOut = () => zoomBy(1 / ZOOM_STEP);
   const handleZoomReset = () => resetZoom();
   const handleFit = () => fitToContent();
+  const handleResetLayout = () => resetLayout();
   const handleRetrySave = () => {
     if (pendingSave && !saving) runSave();
   };
@@ -1218,6 +1309,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   zoomOutBtn?.addEventListener('click', handleZoomOut);
   zoomResetBtn?.addEventListener('click', handleZoomReset);
   fitBtn?.addEventListener('click', handleFit);
+  resetLayoutBtn?.addEventListener('click', handleResetLayout);
   saveRetryBtn?.addEventListener('click', handleRetrySave);
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
@@ -1248,6 +1340,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     showMessage,
     setActive,
     fit: fitToContent,
+    resetLayout,
     getViewport: () => ({ ...viewport }),
     destroy() {
       if (navigatingTimer) clearTimeout(navigatingTimer);
@@ -1259,6 +1352,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       zoomOutBtn?.removeEventListener('click', handleZoomOut);
       zoomResetBtn?.removeEventListener('click', handleZoomReset);
       fitBtn?.removeEventListener('click', handleFit);
+      resetLayoutBtn?.removeEventListener('click', handleResetLayout);
       saveRetryBtn?.removeEventListener('click', handleRetrySave);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

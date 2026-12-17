@@ -1176,8 +1176,11 @@ body.is-canvas .main {
 
 .canvas-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  max-width: 100%;
   margin-left: auto;
 }
 
@@ -1211,6 +1214,16 @@ body.is-canvas .main {
 
 .tool-btn-fit {
   min-width: 48px;
+}
+
+.tool-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tool-btn:disabled:hover {
+  border-color: var(--line-strong);
+  background: var(--base-2);
 }
 
 .canvas-stage {
@@ -1323,6 +1336,10 @@ body.is-canvas .main {
 
 .canvas-frame.is-interacting .canvas-frame-label {
   border-color: var(--safelight);
+}
+
+.canvas-frame.is-menu-open .canvas-frame-label {
+  overflow: visible;
 }
 
 .frame-label-id,
@@ -1439,6 +1456,12 @@ body.is-canvas .main {
 
 .frame-interact-item[aria-pressed="true"] {
   color: var(--safelight);
+}
+
+.frame-menu-sep {
+  height: 1px;
+  margin: 2px 3px;
+  background: var(--line-strong);
 }
 
 .canvas-frame-view {
