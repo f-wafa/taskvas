@@ -3,7 +3,8 @@ import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } 
 import { addTask, listTasks, updateTask } from './tasks.js';
 import { archiveProject, listArchives, restoreArchive } from './archive.js';
 import { doctorHub } from './doctor.js';
-import { startServer } from './server.js';
+import { startServer, VERSION } from './server.js';
+import { findRunningServer, removeRuntime, stopServer, writeRuntime } from './runtime.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
@@ -11,6 +12,7 @@ Usage: taskvas <command> [options]
 
 Commands:
   start [--port 4317] [--no-open]                             Start the local web server (127.0.0.1)
+  stop                                                        Stop the local web server started for this hub
   project link <slug> [dir] [--name <name>] [--desc <text>]   Link a folder to a hub project (creates it if missing)
   project list                                                List projects in the hub
   where                                                       Print the hub project path linked to the current folder
@@ -284,9 +286,55 @@ async function startCommand(args, { hubDir, out }) {
     port = Number(flags.port);
     if (port < 0 || port > 65535) throw new Error(`Invalid port ${flags.port} (expected 0-65535).`);
   }
+  const existing = await findRunningServer(hubDir);
+  if (existing) {
+    throw new Error(
+      `Taskvas is already running at ${existing.url} (pid ${existing.pid}). Run "taskvas stop" first.`
+    );
+  }
   const server = await startServer({ hubDir, port, open: !flags['no-open'] });
+  writeRuntime(hubDir, {
+    pid: process.pid,
+    host: server.host,
+    port: server.port,
+    url: server.url,
+    version: VERSION,
+    startedAt: new Date().toISOString(),
+  });
+  let stopping = false;
+  const shutdown = async (code) => {
+    if (stopping) return;
+    stopping = true;
+    removeRuntime(hubDir, process.pid);
+    try {
+      await server.close();
+    } finally {
+      process.exit(code);
+    }
+  };
+  process.once('SIGINT', () => {
+    shutdown(130);
+  });
+  process.once('SIGTERM', () => {
+    shutdown(143);
+  });
   out(`Taskvas running at ${server.url}`);
   out(`Hub: ${hubDir}`);
+  out('Stop with: taskvas stop');
+  return 0;
+}
+
+async function stopCommand(args, { hubDir, out }) {
+  const { positionals } = parseCommandArgs(args, {});
+  if (positionals.length > 0) throw new Error('"stop" does not take positional arguments.');
+  const result = await stopServer({ hubDir });
+  if (result.stopped) {
+    out(`Stopped Taskvas at ${result.url} (pid ${result.pid}).`);
+  } else if (result.reason === 'stale') {
+    out('Taskvas is not running (removed stale server record).');
+  } else {
+    out('Taskvas is not running.');
+  }
   return 0;
 }
 
@@ -313,6 +361,7 @@ export async function main(argv, io = {}) {
     }
 
     if (command === 'start') return await startCommand(args, { hubDir, out });
+    if (command === 'stop') return await stopCommand(args, { hubDir, out });
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
     if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
