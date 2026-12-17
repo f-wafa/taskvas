@@ -5,6 +5,139 @@ lets an AI manage tasks and write plain HTML/CSS prototypes into a local hub; yo
 pan and zoom live prototype frames, and archive finished projects from a browser on
 `127.0.0.1`.
 
+Everything runs on your machine. The web server binds to localhost, prototypes load from the hub
+with no external requests, and all durable data lives in a single hub folder outside your project
+repositories.
+
+## Features
+
+- **Board** — four columns (Todo, Doing, Done, Blocked), task cards with priority, tags, a short
+  description, and up to three prototype frame thumbnails per card. Create, edit, move, and delete
+  tasks from the UI with keyboard-friendly dialogs and inline validation.
+- **Canvas** — a Figma-like darkroom stage with an adaptive cutting-mat grid. Every prototype is
+  rendered live at real viewport sizes as three frames: Desktop (1440×900), Tablet (768×1024), and
+  Mobile (390×844). Pan, zoom, drag frames, nudge with the keyboard, interact with prototypes,
+  reload a frame, or open it in a new tab. Positions are saved to `canvas.json` automatically;
+  `Reset position` and `Reset layout` restore the original auto-layout.
+- **Responsive prototypes** — each prototype is a folder with `index.html` and an optional
+  `mobile.html`. The mobile frame uses `mobile.html` when present and falls back to `index.html`.
+- **Archive & restore** — archive a project into a verified zip, browse metadata in the Archive
+  view, download or restore it. Restores never overwrite an active project with the same slug.
+- **Portable hub** — tasks, projects, prototypes, canvas layouts, and archives live in one
+  directory (`~/.taskvas` by default or `$TASKVAS_HOME`). Hub snapshots use a local git repository
+  on a best-effort basis.
+- **`@taskvas` agent skill** — a manual-only skill that teaches an AI to drive the CLI and write
+  prototypes without touching `tasks/*.json`, `links.json`, or `canvas.json` by hand.
+
+## Requirements
+
+- Node.js 20 or newer (npm included)
+- A modern browser (Chrome, Edge, Firefox, or Safari)
+
+## Installation
+
+Install from source:
+
+```sh
+git clone https://github.com/f-wafa/taskvas.git
+cd taskvas
+npm install
+npm link
+```
+
+`npm link` exposes the `taskvas` command globally. You can also run the CLI without linking via
+`node bin/taskvas.js <command>`, or `npm start` from the repository.
+
+Verify the install:
+
+```sh
+taskvas help
+```
+
+## Quickstart
+
+Taskvas stores data in `~/.taskvas` unless `TASKVAS_HOME` (or `--hub <dir>`) points elsewhere. To
+keep a project isolated, set `TASKVAS_HOME` before running any command:
+
+```sh
+export TASKVAS_HOME="$HOME/taskvas-hub"
+```
+
+PowerShell:
+
+```powershell
+$env:TASKVAS_HOME = "$HOME\taskvas-hub"
+```
+
+1. **Link your working folder** to a hub project (creates the project if missing):
+
+   ```sh
+   cd ~/code/my-app
+   taskvas project link my-app . --name "My App" --desc "Design and build the storefront"
+   taskvas where
+   ```
+
+2. **Add tasks** through the CLI:
+
+   ```sh
+   taskvas task add "Design the landing page" --desc "Hero, pricing, CTA" --priority high --tag ui
+   taskvas task add "Build the checkout flow" --priority medium --tag checkout
+   taskvas task list
+   ```
+
+3. **Write a prototype** inside the hub project directory printed by `taskvas where`:
+
+   ```text
+   <hub>/projects/my-app/prototypes/T-0001/landing-v1/index.html
+   <hub>/projects/my-app/prototypes/T-0001/landing-v1/mobile.html   # optional
+   ```
+
+   Prototypes are plain, self-contained HTML/CSS (inline or relative assets, no CDN or build step)
+   with a mobile viewport meta tag and responsive styles.
+
+4. **Start the local UI** and open the printed URL (default `http://127.0.0.1:4317`):
+
+   ```sh
+   taskvas start
+   taskvas start --port 4320 --no-open
+   ```
+
+   Board and Canvas pick up the new task and prototype on refresh. Stop the server with
+   `taskvas stop`.
+
+5. **Archive** a finished project. The zip is verified before the active project folder is removed:
+
+   ```sh
+   taskvas archive --note "Handed over to the client"
+   taskvas archive list
+   taskvas restore my-app
+   ```
+
+## Web UI
+
+- **Board** — project header with task/prototype counts, **New task** and **Refresh**. Click a card
+  (or press Enter/Space on it) to edit; change status in the dialog to move it between columns.
+  Deleting asks for an inline confirmation. Broken hub files surface as a non-blocking warning
+  banner.
+- **Canvas** — toolbar with project name, `N prototypes · 3N frames`, save status, zoom controls
+  (`−`, current zoom, `+`, `Fit`), and **Reset layout**. The stage supports:
+  - drag the background, Space+drag, wheel/two-finger scroll, or touch to pan;
+  - Ctrl/⌘+wheel or pinch to zoom around the cursor, plus `+`/`-`, `0` to fit, and `Fit`;
+  - drag a frame by its label bar, or focus the label and use arrow keys (±10 px, Shift ±100 px);
+  - double-click a frame (or open its `⋯` menu) to toggle **Interact**; click the label or press
+    Escape to leave interaction;
+  - the `⋯` menu also offers **Reload frame**, **Open in new tab**, and **Reset position**;
+  - **Reset layout** returns every frame to its auto-layout slot and re-fits the view.
+  Frame positions are saved with a short debounce (600 ms) to
+  `PUT /api/projects/:slug/canvas`; failed saves show a retry action, and pending saves flush when
+  switching projects or closing the page.
+- **Archive** — lists archives newest first with name, slug, date, counts, size, path, and note.
+  Download the zip, or restore with an inline two-step confirmation. Restoring a slug that is still
+  active returns a conflict error shown on that item; after a successful restore the archive list
+  and project picker refresh and the restored project is selected.
+
+The interface is keyboard navigable and respects reduced-motion preferences.
+
 ## Skill (`@taskvas`)
 
 Taskvas ships with a manual-only agent skill in [`SKILL.md`](./SKILL.md).
@@ -28,6 +161,52 @@ Taskvas ships with a manual-only agent skill in [`SKILL.md`](./SKILL.md).
 The skill never creates Taskvas files in your project repository and never hand-edits
 `tasks/*.json`, `links.json`, or `canvas.json`. See [`SKILL.md`](./SKILL.md) for the full rules,
 commands, and prohibitions.
+
+## Hub architecture
+
+The hub is a single folder. Its default location is `~/.taskvas`; override it with the
+`TASKVAS_HOME` environment variable or the global `--hub <dir>` flag.
+
+```text
+<taskvas hub>/
+├─ links.json                         # { "<absolute project path>": "<slug>" }
+├─ projects/
+│  └─ toko-online/
+│     ├─ project.md                   # frontmatter (name, slug, created) + description
+│     ├─ tasks/
+│     │  └─ T-0001.json               # one JSON file per task
+│     ├─ prototypes/
+│     │  └─ T-0001/
+│     │     └─ login-v1/
+│     │        ├─ index.html          # required, responsive
+│     │        ├─ mobile.html         # optional, dedicated mobile layout
+│     │        └─ assets...           # relative assets inside this folder
+│     └─ canvas.json                  # optional; frame positions written by the UI
+└─ archive/
+   └─ 2026/12/15/toko-online.zip      # verified archive (with archive.json manifest inside)
+```
+
+- **Links.** `links.json` maps absolute folder paths to project slugs. Lookup from the current
+  directory uses the longest matching prefix (case-insensitive on Windows). No Taskvas files are
+  ever placed in your project repository.
+- **Slugs.** Lowercase letters, digits, and inner dashes, 1–63 characters
+  (`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`).
+- **Tasks.** `tasks/T-000N.json` holds `id`, `title`, `description`, `status`
+  (`todo | doing | done | blocked`), `priority` (`low | medium | high`), `tags`, `createdAt`, and
+  `updatedAt`. IDs are sequential per project; unknown fields are rejected on write.
+- **Prototypes.** Discovered automatically at `prototypes/<taskId>/<prototypeSlug>/index.html` and
+  identified as `<taskId>/<prototypeSlug>`. No JSON links a task to its prototype.
+- **Canvas.** `canvas.json` stores world coordinates per frame (`desktop`, `tablet`, `mobile`).
+  Missing entries fall back to the auto layout: desktop x=0, tablet x=1600, mobile x=2440, and the
+  next prototype rows down by 1264.
+- **Archives.** Written under `archive/YYYY/MM/DD/<slug>.zip` with `archive.json`, `project.md`,
+  `tasks/`, and `prototypes/`. Creation verifies the zip before deleting the active project folder
+  and never overwrites an existing archive (a `-2`, `-3`, … suffix is added instead). Restore
+  extracts to staging and refuses to overwrite an active slug with the same name.
+- **Snapshots.** After archive and restore operations, Taskvas makes a best-effort local git commit
+  inside the hub (`snapshot: <label>`) so hub history can be inspected or rolled back.
+- **Atomic writes.** Hub files are written atomically, and `taskvas doctor` checks links, tasks,
+  prototypes, and archives for corruption or orphans.
 
 ## Demo hub
 
@@ -66,3 +245,45 @@ cd /tmp/taskvas-demo
 TASKVAS_HOME=/tmp/taskvas-demo taskvas project link demo .
 TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
 ```
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `taskvas start [--port 4317] [--no-open]` | Start the local web server on `127.0.0.1`. Opens the browser unless `--no-open` is given. |
+| `taskvas stop` | Stop the server recorded for this hub. |
+| `taskvas project link <slug> [dir] [--name <name>] [--desc <text>]` | Link a folder (default: current directory) to a hub project; creates it if missing. |
+| `taskvas project list` | List projects in the hub. |
+| `taskvas where` | Print the absolute hub project directory linked to the current folder. |
+| `taskvas task add <title> [--desc <text>] [--priority low\|medium\|high] [--tag <tag>]...` | Add a task to the current project. |
+| `taskvas task list [--status todo\|doing\|done\|blocked]` | List tasks, optionally filtered by status. |
+| `taskvas task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...` | Update a task; `--tag` replaces all tags. |
+| `taskvas archive [<slug>] [--note <text>]` | Archive a project to a verified zip (default: project linked to cwd). |
+| `taskvas archive list` | List archives in the hub. |
+| `taskvas restore <slug\|path.zip> [--force]` | Restore an archive into an active project. `--force` is rejected explicitly in this version. |
+| `taskvas doctor` | Check hub integrity and print any issues; exits 0 even when issues are found. |
+| `taskvas help` | Show CLI help. |
+
+Global options:
+
+- `--hub <dir>` — hub directory for this invocation (default `$TASKVAS_HOME` or `~/.taskvas`).
+- `--project <slug>` — project for `task` commands (default: project linked to the current folder).
+
+## Development
+
+```sh
+npm install
+npm test
+```
+
+The test suite uses Node's built-in test runner (`node --test`) and covers the hub, projects,
+tasks, archives, snapshots, doctor, CLI, server/API, web UI helpers, and the bundled demo hub. The
+web UI under `web/` is dependency-free ES modules and CSS; there is no client build step.
+
+See [`DESIGN.md`](./DESIGN.md) for the visual system and interaction details and
+[`PRODUCT.md`](./PRODUCT.md) for the product brief. Local working notes (`prd.md`) are ignored by
+git.
+
+## License
+
+[MIT](./LICENSE) © f-wafa

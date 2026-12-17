@@ -12,6 +12,7 @@ npm-debug.log*
 .taskvas/
 tmp/
 coverage/
+*.tgz
 
 # OS & editor junk
 .DS_Store

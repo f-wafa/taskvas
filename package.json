@@ -2,6 +2,15 @@
   "name": "taskvas",
   "version": "0.1.0",
   "description": "Local task board and Figma-like canvas for HTML/CSS UI prototypes, driven by AI through an explicitly invoked skill.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/f-wafa/taskvas.git"
+  },
+  "homepage": "https://github.com/f-wafa/taskvas#readme",
+  "bugs": {
+    "url": "https://github.com/f-wafa/taskvas/issues"
+  },
+  "author": "f-wafa",
   "type": "module",
   "bin": {
     "taskvas": "./bin/taskvas.js"
