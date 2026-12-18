@@ -46,6 +46,16 @@ test('README covers features, installation, quickstart, skill, hub architecture,
   assert.match(readme, /Reset layout/);
   assert.match(readme, /\[MIT\]\(\.\/LICENSE\)/);
   assert.match(readme, /assets\/social-preview\.png/);
+  for (const asset of [
+    'assets/demo.gif',
+    'assets/screenshots/board.png',
+    'assets/screenshots/canvas.png',
+    'assets/screenshots/new-task-dialog.png',
+    'assets/screenshots/archive.png',
+  ]) {
+    assert.ok(readme.includes(asset), `README does not reference ${asset}`);
+    assert.ok(fs.existsSync(path.join(ROOT, asset)), `missing ${asset}`);
+  }
   assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'social-preview.svg')));
   assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'social-preview.png')));
 

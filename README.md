@@ -1,15 +1,59 @@
 # Taskvas
 
-![Taskvas social preview: every task, pinned to the light table](./assets/social-preview.png)
+**Your AI agent builds the HTML/CSS prototypes. Taskvas gives you the local board and Figma-like canvas to review them live.**
+
+[![npm](https://img.shields.io/npm/v/taskvas?style=flat-square&color=f0a03c&label=npm)](https://www.npmjs.com/package/taskvas)
+[![license MIT](https://img.shields.io/badge/license-MIT-86b58a?style=flat-square&labelColor=121214)](./LICENSE)
+[![node 20+](https://img.shields.io/badge/node-%E2%89%A520-e8e2d6?style=flat-square&labelColor=121214)](https://nodejs.org)
+[![works with Codex, Claude Code, OpenCode, Hermes, Antigravity](https://img.shields.io/badge/agents-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20OpenCode%20%C2%B7%20Hermes%20%C2%B7%20Antigravity-f0a03c?style=flat-square&labelColor=121214)](#skill-taskvas)
+
+![Taskvas demo: hover tasks on the board, switch to the canvas, zoom into a live prototype, drag a frame, interact, and fit the view](./assets/demo.gif)
 
 Taskvas is a local task board and prototype canvas for AI-assisted UI work. A CLI-driven skill
 lets an AI manage tasks and write plain HTML/CSS prototypes into a local hub; you review the board,
 pan and zoom live prototype frames, and archive finished projects from a browser on
 `127.0.0.1`.
 
+**Works with Codex, Claude Code, OpenCode, Hermes, and Antigravity.** `npm install -g taskvas`
+offers to install the manual-only `@taskvas` skill for whichever agents you pick — one workflow
+for tasks, plain HTML/CSS prototypes, live review, and archiving, with no copy-paste prompt files.
+
 Everything runs on your machine. The web server binds to localhost, prototypes load from the hub
 with no external requests, and all durable data lives in a single hub folder outside your project
 repositories.
+
+### Why Taskvas?
+
+- **No Figma file, no build step.** Prototypes are plain HTML/CSS folders. Each one renders live as
+  Desktop (1440×900), Tablet (768×1024), and Mobile (390×844) frames — and still works when you
+  click **Interact**.
+- **A real home for AI UI work.** Tasks, prototypes, and canvas layout persist in one portable hub
+  folder instead of chat history or your app repo.
+- **Fits your agent.** One manual-only `@taskvas` skill for Codex, Claude Code, OpenCode, Hermes,
+  and Antigravity — never auto-invoked and never hand-editing hub JSON.
+- **Private by default.** The server binds to `127.0.0.1`, fonts are self-hosted, and prototypes
+  make no external requests.
+- **Archive with confidence.** Finished projects become a verified zip you can browse, download,
+  or restore later.
+
+## Screenshots
+
+All screenshots use the bundled [`examples/demo`](./examples/demo) hub (Mira Ceramics).
+
+![Taskvas board: four columns of tasks with priority, tags, and prototype thumbnails](./assets/screenshots/board.png)
+
+![Taskvas canvas: live Desktop, Tablet, and Mobile prototype frames on the cutting-mat stage](./assets/screenshots/canvas.png)
+
+<details>
+<summary>More screenshots — task dialog and archive view</summary>
+
+![New task dialog with title, description, status, priority, and tags](./assets/screenshots/new-task-dialog.png)
+
+![Archive view listing verified project archives with download and restore actions](./assets/screenshots/archive.png)
+
+</details>
+
+![Taskvas social preview: every task, pinned to the light table](./assets/social-preview.png)
 
 ## Features
 
