@@ -45,7 +45,7 @@ test('server core: health, projects list, project detail, and bind host', async 
   const health = await fetch(`${baseUrl}/api/health`);
   assert.equal(health.status, 200);
   assert.match(health.headers.get('content-type'), /application\/json/);
-  assert.deepEqual(await health.json(), { ok: true, version: '0.1.0' });
+  assert.deepEqual(await health.json(), { ok: true, version: '0.2.0' });
 
   const projects = await fetch(`${baseUrl}/api/projects`);
   assert.equal(projects.status, 200);
