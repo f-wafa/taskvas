@@ -1,5 +1,7 @@
 # Taskvas
 
+![Taskvas social preview: every task, pinned to the light table](./assets/social-preview.png)
+
 Taskvas is a local task board and prototype canvas for AI-assisted UI work. A CLI-driven skill
 lets an AI manage tasks and write plain HTML/CSS prototypes into a local hub; you review the board,
 pan and zoom live prototype frames, and archive finished projects from a browser on
