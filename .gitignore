@@ -22,3 +22,6 @@ Thumbs.db
 
 # Impeccable local review artifacts
 .impeccable/
+
+# Report
+report.md
