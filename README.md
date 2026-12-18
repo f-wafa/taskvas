@@ -47,6 +47,19 @@ npm install -g taskvas
 taskvas help
 ```
 
+During a global install, Taskvas offers to install its `@taskvas` AI skill and asks which
+agents to set up: **Codex**, **Claude Code**, **Antigravity**, **Hermes**, or **OpenCode**. You
+can run the picker again at any time:
+
+```sh
+taskvas skill install        # choose agents interactively
+taskvas skill install --all  # install for all five agents
+taskvas skill status         # show where the skill is installed
+```
+
+Non-interactive or CI installs skip the prompt and print a reminder instead; set
+`TASKVAS_SKIP_SKILL_SETUP=1` to suppress the postinstall step entirely.
+
 Or run it without a global install:
 
 ```sh
@@ -163,9 +176,21 @@ Taskvas ships with a manual-only agent skill in [`SKILL.md`](./SKILL.md).
   `@taskvas add tasks for the checkout flow and prototype the cart page`.
 - **It never auto-invokes.** Ordinary task management, to-do lists, or UI prototyping requests are
   left alone unless the message contains `@taskvas`.
-- **Install it:** copy `SKILL.md` into your agent's skills directory, for example
-  `~/.config/opencode/skills/taskvas/SKILL.md` for OpenCode (use the equivalent folder for your
-  agent). Keep the folder name `taskvas` so the skill can be called as `@taskvas`.
+- **Install it:** run `taskvas skill install` and choose one or more agents (or pass
+  `--agents codex,claude` or `--all`). A global `npm install -g taskvas` offers the same picker
+  after install when running in a terminal. Each agent gets a `taskvas/SKILL.md` folder so the
+  skill can be called as `@taskvas`:
+
+  | Agent | Global skill location |
+  |---|---|
+  | Codex | `~/.codex/skills/taskvas/SKILL.md` |
+  | Claude Code | `~/.claude/skills/taskvas/SKILL.md` |
+  | Antigravity | `~/.gemini/config/skills/taskvas/SKILL.md` (Antigravity CLI: `~/.gemini/antigravity-cli/skills/taskvas/SKILL.md`) |
+  | Hermes | `~/.hermes/skills/taskvas/SKILL.md` |
+  | OpenCode | `~/.config/opencode/skills/taskvas/SKILL.md` |
+
+  `taskvas skill install --home <dir>` installs relative to another home directory, and
+  `taskvas skill status` reports which agents already have the current `SKILL.md`.
 - **Workflow it follows:**
   1. Checks the hub project with `taskvas where`; links the current folder with
      `taskvas project link <slug> .` when needed.
@@ -279,6 +304,8 @@ TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
 | `taskvas archive list` | List archives in the hub. |
 | `taskvas restore <slug\|path.zip> [--force]` | Restore an archive into an active project. `--force` is rejected explicitly in this version. |
 | `taskvas doctor` | Check hub integrity and print any issues; exits 0 even when issues are found. |
+| `taskvas skill install [agents...] [--agents <list>] [--all] [--home <dir>]` | Install the `@taskvas` AI skill for Codex, Claude Code, Antigravity, Hermes, or OpenCode. Prompts when no agents are given. |
+| `taskvas skill status [--home <dir>]` | Show which agents have the current `SKILL.md` and where it lives. |
 | `taskvas help` | Show CLI help. |
 
 Global options:

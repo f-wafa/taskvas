@@ -13,7 +13,7 @@
   "author": "f-wafa",
   "type": "module",
   "bin": {
-    "taskvas": "./bin/taskvas.js"
+    "taskvas": "bin/taskvas.js"
   },
   "files": [
     "bin",
@@ -29,7 +29,8 @@
   },
   "scripts": {
     "start": "node ./bin/taskvas.js start",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node bin/postinstall.js"
   },
   "keywords": [
     "task",

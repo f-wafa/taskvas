@@ -5,6 +5,15 @@ import { archiveProject, listArchives, restoreArchive } from './archive.js';
 import { doctorHub } from './doctor.js';
 import { startServer, VERSION } from './server.js';
 import { findRunningServer, removeRuntime, stopServer, writeRuntime } from './runtime.js';
+import {
+  SKILL_TARGETS,
+  chooseAgents,
+  formatInstallResults,
+  formatSkillStatus,
+  installSkill,
+  parseAgentList,
+  skillStatus,
+} from './skills.js';
 
 const HELP = `Taskvas — local task board + prototype canvas
 
@@ -25,6 +34,9 @@ Commands:
   archive list                                                List archives in the hub
   restore <slug|path.zip> [--force]                           Restore an archive into an active project
   doctor                                                      Check hub integrity (links, tasks, prototypes, archives)
+  skill install [agents...] [--agents <list>] [--all] [--home <dir>]
+                                                              Install the @taskvas AI skill for Codex, Claude Code, Antigravity, Hermes, or OpenCode
+  skill status [--home <dir>]                                 Show where the @taskvas skill is installed
   help                                                        Show this help
 
 Options:
@@ -338,6 +350,53 @@ async function stopCommand(args, { hubDir, out }) {
   return 0;
 }
 
+async function skillCommand(args, { out }) {
+  const [subcommand, ...rest] = args;
+  const spec = { agents: 'string', agent: 'multi', all: 'boolean', home: 'string' };
+
+  if (subcommand === 'install') {
+    const { positionals, flags } = parseCommandArgs(rest, spec);
+    const home = flags.home;
+    let targets;
+    if (flags.all) {
+      targets = [...SKILL_TARGETS];
+    } else {
+      const selected = [
+        ...positionals,
+        ...(flags.agent || []),
+        ...(flags.agents === undefined ? [] : [flags.agents]),
+      ];
+      if (selected.length === 0) {
+        targets = await chooseAgents({ home });
+        if (targets.length === 0) {
+          out('No agents selected; nothing installed.');
+          return 0;
+        }
+      } else {
+        targets = parseAgentList(selected, SKILL_TARGETS);
+      }
+    }
+    const results = installSkill({ targets, home });
+    out('Taskvas @taskvas skill:');
+    out(formatInstallResults(results));
+    return 0;
+  }
+
+  if (subcommand === 'status' || subcommand === 'list') {
+    const { positionals, flags } = parseCommandArgs(rest, { home: 'string' });
+    if (positionals.length > 0) throw new Error('"skill status" does not take positional arguments.');
+    out('Taskvas @taskvas skill:');
+    out(formatSkillStatus(skillStatus({ home: flags.home })));
+    return 0;
+  }
+
+  throw new Error(
+    subcommand
+      ? `Unknown "skill" subcommand "${subcommand}".`
+      : 'Usage: taskvas skill <install|status> ...'
+  );
+}
+
 export async function main(argv, io = {}) {
   const out = io.stdout || ((line) => console.log(line));
   const err = io.stderr || ((line) => console.error(line));
@@ -367,6 +426,7 @@ export async function main(argv, io = {}) {
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
     if (command === 'restore') return restoreCommand(args, { hubDir, out, err });
     if (command === 'doctor') return doctorCommand(args, { hubDir, out });
+    if (command === 'skill') return await skillCommand(args, { out });
 
     throw new Error(`Unknown command "${command}". Run "taskvas help".`);
   } catch (error) {

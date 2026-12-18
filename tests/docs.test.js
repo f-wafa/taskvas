@@ -32,6 +32,8 @@ test('README covers features, installation, quickstart, skill, hub architecture,
     'taskvas archive list',
     'taskvas restore',
     'taskvas doctor',
+    'taskvas skill install',
+    'taskvas skill status',
     'taskvas help',
   ]) {
     assert.ok(readme.includes(command), `README does not mention ${command}`);
