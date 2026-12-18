@@ -590,6 +590,23 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.archive-confirm\s*\{/);
   assert.match(styles, /\.archive-row-error\s*\{/);
   assert.match(styles, /@media \(max-width: 860px\)/);
+  assert.doesNotMatch(styles, /@import\s+(?:url\()?\s*["']?https?:/i);
+  assert.doesNotMatch(styles, /url\(\s*["']?https?:/i);
+  assert.match(styles, /@font-face\s*\{[^}]*url\("\/fonts\/space-grotesk\.woff2"\)/);
+  for (const font of [
+    'space-grotesk.woff2',
+    'ibm-plex-sans.woff2',
+    'ibm-plex-mono-400.woff2',
+    'ibm-plex-mono-500.woff2',
+  ]) {
+    const fontResponse = await fetch(`${url}/fonts/${font}`);
+    assert.equal(fontResponse.status, 200, font);
+    assert.match(fontResponse.headers.get('content-type'), /font\/woff2/);
+  }
+  for (const license of ['OFL-SpaceGrotesk.txt', 'OFL-IBMPlexSans.txt', 'OFL-IBMPlexMono.txt']) {
+    const licenseResponse = await fetch(`${url}/fonts/${license}`);
+    assert.equal(licenseResponse.status, 200, license);
+  }
 
   const app = await fetch(`${url}/app.js`);
   assert.equal(app.status, 200);

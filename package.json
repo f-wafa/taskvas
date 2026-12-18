@@ -16,6 +16,7 @@
     "taskvas": "bin/taskvas.js"
   },
   "files": [
+    "assets",
     "bin",
     "src",
     "web",

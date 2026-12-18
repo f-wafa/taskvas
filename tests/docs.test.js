@@ -45,6 +45,9 @@ test('README covers features, installation, quickstart, skill, hub architecture,
   assert.match(readme, /Reset position/);
   assert.match(readme, /Reset layout/);
   assert.match(readme, /\[MIT\]\(\.\/LICENSE\)/);
+  assert.match(readme, /assets\/social-preview\.png/);
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'social-preview.svg')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'social-preview.png')));
 
   const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
   assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
@@ -68,6 +71,7 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
   assert.deepEqual(pkg.bugs, { url: 'https://github.com/f-wafa/taskvas/issues' });
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('CHANGELOG.md'));
+  assert.ok(pkg.files.includes('assets'));
   assert.ok(pkg.files.includes('web'));
   assert.ok(pkg.files.includes('src'));
   assert.ok(pkg.files.includes('bin'));

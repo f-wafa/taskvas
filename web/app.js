@@ -712,6 +712,7 @@ function renderBoardView() {
 
   els.projectHeader.hidden = false;
   append(els.projectHeader, [
+    h('p', { class: 'eyebrow' }, 'Board / Project sheet'),
     h(
       'div',
       { class: 'project-head' },

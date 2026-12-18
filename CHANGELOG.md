@@ -23,10 +23,17 @@ First public release.
 - **Archive and restore** — verified project zips with manifest metadata, an Archive view with
   download and inline two-step restore, conflict protection for active slugs, and `taskvas doctor`
   integrity checks.
-- **Manual-only `@taskvas` agent skill** (`SKILL.md`) and a portable demo hub with four tasks and
-  two responsive prototypes in `examples/demo`.
+- **`@taskvas` agent skill with installer** — `taskvas skill install` copies the skill into
+  Codex, Claude Code, Antigravity, Hermes, or OpenCode (interactive multi-select, `--agents`, or
+  `--all`), with `taskvas skill status` to check locations. A global `npm install -g taskvas`
+  offers the same picker from its postinstall step in a terminal.
+- **Darkroom Machined UI** — a redesign built on the Argent Machined structure (24px amber
+  blueprint grid, 1px hairlines, 2px corners, crop marks, mono dimension labels) with Taskvas's
+  darkroom palette, action amber, blocked red and done green. Fonts (Space Grotesk, IBM Plex Sans,
+  IBM Plex Mono) are self-hosted under `web/fonts/` with OFL licenses; no external requests.
 - **Demo hub** — Mira Ceramics sample project with desktop and mobile prototype variants and
   interactive booking form.
-- MIT license, English README, and metadata for npm and GitHub.
+- MIT license, English README with social preview (`assets/social-preview.svg` / `.png`), and
+  metadata for npm and GitHub.
 
 [0.1.0]: https://github.com/f-wafa/taskvas/releases/tag/v0.1.0
