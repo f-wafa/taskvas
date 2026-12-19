@@ -15,6 +15,18 @@ import { addTask, listTasks, updateTask } from '../src/tasks.js';
 import { makeTempDir, removeDir, runCli } from './helpers.js';
 
 const T0 = new Date(2026, 11, 15, 10, 0, 0);
+const CANVAS = {
+  version: 1,
+  prototypes: {
+    'T-0001/login-v1': {
+      frames: {
+        desktop: { x: 42, y: 84 },
+        tablet: { x: 1600, y: 0 },
+        mobile: { x: 2440, y: 0 },
+      },
+    },
+  },
+};
 
 function setup(t) {
   const root = makeTempDir();
@@ -31,11 +43,12 @@ function setup(t) {
   fs.writeFileSync(path.join(protoDir, 'index.html'), '<!doctype html><html><body>login</body></html>');
   fs.writeFileSync(path.join(protoDir, 'mobile.html'), '<!doctype html><html><body>mobile</body></html>');
   fs.writeFileSync(path.join(protoDir, 'assets', 'style.css'), 'body{color:red}');
+  fs.writeFileSync(path.join(hub, 'projects', 'demo', 'canvas.json'), `${JSON.stringify(CANVAS, null, 2)}\n`);
   return { root, hub, work, projectDir: path.join(hub, 'projects', 'demo') };
 }
 
 test('archiveProject writes zip + manifest, verifies, and removes active project', (t) => {
-  const { hub, projectDir } = setup(t);
+  const { hub, work, projectDir } = setup(t);
   const result = archiveProject(hub, 'demo', { note: 'Selesai & diserahkan', now: T0 });
 
   assert.equal(result.file, '2026/12/15/demo.zip');
@@ -51,11 +64,14 @@ test('archiveProject writes zip + manifest, verifies, and removes active project
   assert.equal(manifest.archivedAt, T0.toISOString());
   assert.equal(manifest.note, 'Selesai & diserahkan');
   assert.deepEqual(manifest.counts, { tasks: 2, done: 1, prototypes: 1 });
+  assert.deepEqual(manifest.links, [work]);
   assert.deepEqual(manifest.files, [
+    'canvas.json',
     'project.md',
     'prototypes/T-0001/login-v1/assets/style.css',
     'prototypes/T-0001/login-v1/index.html',
     'prototypes/T-0001/login-v1/mobile.html',
+    'tasks/.next-id',
     'tasks/T-0001.json',
     'tasks/T-0002.json',
   ]);
@@ -92,7 +108,7 @@ test('archiveProject leaves active project intact if verification fails', (t) =>
 });
 
 test('restoreArchive restores files, validates manifest, and rejects active slug', (t) => {
-  const { hub, projectDir } = setup(t);
+  const { hub, work, projectDir } = setup(t);
   const archived = archiveProject(hub, 'demo', { note: 'done', now: T0 });
 
   restoreArchive(hub, 'demo');
@@ -100,7 +116,9 @@ test('restoreArchive restores files, validates manifest, and rejects active slug
   assert.equal(listTasks(hub, 'demo').tasks.length, 2);
   assert.ok(fs.existsSync(path.join(projectDir, 'prototypes', 'T-0001', 'login-v1', 'index.html')));
   assert.equal(fs.readFileSync(path.join(projectDir, 'prototypes', 'T-0001', 'login-v1', 'assets', 'style.css'), 'utf8'), 'body{color:red}');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(projectDir, 'canvas.json'), 'utf8')), CANVAS);
   assert.equal(fs.existsSync(path.join(projectDir, 'archive.json')), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(hub, 'links.json'), 'utf8'))[work], 'demo');
 
   assert.throws(() => restoreArchive(hub, archived.path), /demo.*already exists/i);
   assert.throws(() => restoreArchive(hub, archived.path, { force: true }), /--force/);

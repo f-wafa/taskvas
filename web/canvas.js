@@ -1,8 +1,6 @@
-export const FRAME_PRESETS = [
-  { name: 'desktop', label: 'Desktop', width: 1440, height: 900 },
-  { name: 'tablet', label: 'Tablet', width: 768, height: 1024 },
-  { name: 'mobile', label: 'Mobile', width: 390, height: 844 },
-];
+import { FRAME_COUNT, FRAME_PRESETS } from './frame-presets.js';
+
+export { FRAME_COUNT, FRAME_PRESETS };
 
 export const ZOOM_MIN = 0.1;
 export const ZOOM_MAX = 3;
@@ -392,6 +390,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   let interacting = null;
   let openMenu = null;
   let pendingSave = null;
+  let inFlightSave = null;
   let saving = false;
   let saveTimer = null;
   let savedClearTimer = null;
@@ -454,10 +453,12 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     const payload = pendingSave;
     pendingSave = null;
     saving = true;
+    inFlightSave = payload;
     if (payload.slug === slug) setSaveState('saving');
     try {
       const saved = await onSaveCanvas(payload.slug, payload.canvas);
       saving = false;
+      if (inFlightSave === payload) inFlightSave = null;
       if (payload.slug === slug) {
         if (!pendingSave) localCanvas = buildCanvasPayload([], saved);
         setSaveState(pendingSave ? 'saving' : 'saved');
@@ -465,6 +466,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       if (pendingSave) runSave();
     } catch (error) {
       saving = false;
+      if (inFlightSave === payload) inFlightSave = null;
       if (payload.slug === slug) {
         if (!pendingSave) pendingSave = payload;
         setSaveState('error', error && error.message ? error.message : 'Could not save canvas.');
@@ -884,6 +886,10 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   }
 
   function showMessage(spec = {}) {
+    if (slug) {
+      if (pendingSave || saveTimer) flushPendingNow();
+      setSaveState('idle');
+    }
     slug = null;
     ready = false;
     layouts = [];
@@ -913,8 +919,8 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     const nextSlug = data.slug;
     const prototypes = Array.isArray(data.prototypes) ? data.prototypes : [];
     const slugChanged = nextSlug !== slug;
-    if (slug && slugChanged) {
-      flushPendingNow();
+    if (slugChanged) {
+      if (slug) flushPendingNow();
       setSaveState('idle');
       if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
       cancelFrameDrag();
@@ -922,7 +928,10 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     }
     slug = nextSlug;
     ready = true;
-    const dirty = Boolean(pendingSave || saving);
+    const dirty = Boolean(
+      (pendingSave && pendingSave.slug === nextSlug) ||
+        (inFlightSave && inFlightSave.slug === nextSlug)
+    );
     if (slugChanged || !dirty) {
       localCanvas = buildCanvasPayload([], data.canvas);
     }
@@ -936,7 +945,10 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     }
     if (metaLabel) {
       const count = prototypes.length;
-      metaLabel.textContent = `${count} ${count === 1 ? 'prototype' : 'prototypes'} · ${count * 3} frames`;
+      const frames = count * FRAME_COUNT;
+      metaLabel.textContent =
+        `${count} ${count === 1 ? 'prototype' : 'prototypes'} · ` +
+        `${frames} ${frames === 1 ? 'frame' : 'frames'}`;
     }
 
     const key = `${slug}|${prototypes
@@ -1282,15 +1294,16 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   }
 
   function onPageHide() {
-    if (!pendingSave || !onSaveCanvas) return;
-    const payload = pendingSave;
-    pendingSave = null;
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
+    if (!onSaveCanvas) return;
+    const payload = pendingSave || inFlightSave;
+    if (!payload) return;
+    if (pendingSave) pendingSave = null;
     try {
-      const result = onSaveCanvas(payload.slug, payload.canvas);
+      const result = onSaveCanvas(payload.slug, payload.canvas, { keepalive: true });
       if (result && typeof result.catch === 'function') result.catch(() => {});
     } catch {
       // Best-effort flush while the page unloads.

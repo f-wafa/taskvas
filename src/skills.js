@@ -10,7 +10,8 @@ export const SKILL_NAME = 'taskvas';
  * Agent skill locations, checked against each tool's current docs:
  * - Codex CLI reads personal skills from ~/.codex/skills/<name>/SKILL.md
  * - Claude Code reads ~/.claude/skills/<name>/SKILL.md
- * - Antigravity (IDE / 2.0) reads global skills from ~/.gemini/config/skills/<name>/SKILL.md
+ * - Antigravity IDE reads global skills from ~/.gemini/config/skills/<name>/SKILL.md
+ * - Antigravity CLI reads skills from ~/.gemini/antigravity-cli/skills/<name>/SKILL.md
  * - Hermes Agent reads ~/.hermes/skills/<name>/SKILL.md
  * - OpenCode reads ~/.config/opencode/skills/<name>/SKILL.md
  */
@@ -32,6 +33,7 @@ export const SKILL_TARGETS = [
     label: 'Antigravity',
     aliases: ['anti-gravity', 'google-antigravity'],
     dir: (home) => path.join(home, '.gemini', 'config', 'skills', SKILL_NAME),
+    extraDirs: (home) => [path.join(home, '.gemini', 'antigravity-cli', 'skills', SKILL_NAME)],
   },
   {
     id: 'hermes',
@@ -118,8 +120,14 @@ export function parseAgentSelection(input, targets = SKILL_TARGETS) {
   return picked;
 }
 
-export function skillInstallPath(target, { home = os.homedir() } = {}) {
-  return path.join(target.dir(home), 'SKILL.md');
+export function skillInstallPaths(target, { home = os.homedir() } = {}) {
+  const dirs = [target.dir(home)];
+  if (typeof target.extraDirs === 'function') dirs.push(...target.extraDirs(home));
+  return dirs.map((dir) => path.join(dir, 'SKILL.md'));
+}
+
+export function skillInstallPath(target, options = {}) {
+  return skillInstallPaths(target, options)[0];
 }
 
 export function formatAgentMenu(targets = SKILL_TARGETS, { home = os.homedir() } = {}) {
@@ -152,15 +160,34 @@ export function installSkill({
   }
   const results = [];
   for (const target of targets) {
-    const file = skillInstallPath(target, { home });
-    const before = skillFileState(file, content);
-    let status = before;
-    if (!dryRun && before !== 'unchanged') {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, content, 'utf8');
-      status = before === 'missing' ? 'installed' : 'updated';
+    const files = skillInstallPaths(target, { home });
+    const before = files.map((file) => skillFileState(file, content));
+    if (!dryRun) {
+      files.forEach((file, index) => {
+        if (before[index] === 'unchanged') return;
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, content, 'utf8');
+      });
     }
-    results.push({ id: target.id, label: target.label, path: file, status });
+    let status;
+    if (dryRun) {
+      if (before.every((state) => state === 'unchanged')) status = 'unchanged';
+      else if (before.includes('outdated')) status = 'outdated';
+      else status = 'missing';
+    } else if (before.every((state) => state === 'unchanged')) {
+      status = 'unchanged';
+    } else if (before.includes('missing')) {
+      status = 'installed';
+    } else {
+      status = 'updated';
+    }
+    results.push({
+      id: target.id,
+      label: target.label,
+      path: files[0],
+      paths: files,
+      status,
+    });
   }
   return results;
 }
@@ -168,31 +195,41 @@ export function installSkill({
 export function skillStatus({ home = os.homedir(), targets = SKILL_TARGETS, source = skillSourcePath() } = {}) {
   const content = fs.readFileSync(source, 'utf8');
   return targets.map((target) => {
-    const file = skillInstallPath(target, { home });
-    const state = skillFileState(file, content);
+    const files = skillInstallPaths(target, { home });
+    const states = files.map((file) => skillFileState(file, content));
+    let status;
+    if (states.every((state) => state === 'unchanged')) status = 'installed';
+    else if (states.every((state) => state === 'missing')) status = 'missing';
+    else if (states.includes('outdated')) status = 'outdated';
+    else status = 'partial';
     return {
       id: target.id,
       label: target.label,
-      path: file,
-      status: state === 'unchanged' ? 'installed' : state === 'missing' ? 'missing' : 'outdated',
+      path: files[0],
+      paths: files,
+      status,
     };
   });
 }
 
-export function formatInstallResults(results) {
+function formatSkillResults(results) {
   const lines = [];
   for (const result of results) {
-    lines.push(`  ${result.label.padEnd(12)} ${result.status.padEnd(10)} ${result.path}`);
+    const paths = result.paths && result.paths.length ? result.paths : [result.path];
+    lines.push(`  ${result.label.padEnd(12)} ${result.status.padEnd(10)} ${paths[0]}`);
+    for (const extra of paths.slice(1)) {
+      lines.push(`  ${''.padEnd(12)} ${''.padEnd(10)} ${extra}`);
+    }
   }
   return lines.join('\n');
 }
 
+export function formatInstallResults(results) {
+  return formatSkillResults(results);
+}
+
 export function formatSkillStatus(results) {
-  const lines = [];
-  for (const result of results) {
-    lines.push(`  ${result.label.padEnd(12)} ${result.status.padEnd(10)} ${result.path}`);
-  }
-  return lines.join('\n');
+  return formatSkillResults(results);
 }
 
 export async function chooseAgents({

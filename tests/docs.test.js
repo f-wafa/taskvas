@@ -44,6 +44,8 @@ test('README covers features, installation, quickstart, skill, hub architecture,
   assert.match(readme, /--hub <dir>/);
   assert.match(readme, /Reset position/);
   assert.match(readme, /Reset layout/);
+  assert.match(readme, /Before archive and restore operations/);
+  assert.doesNotMatch(readme, /After archive and restore operations/);
   assert.match(readme, /\[MIT\]\(\.\/LICENSE\)/);
   assert.match(readme, /assets\/social-preview\.png/);
   for (const asset of [
@@ -87,6 +89,9 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
   assert.ok(pkg.files.includes('web'));
   assert.ok(pkg.files.includes('src'));
   assert.ok(pkg.files.includes('bin'));
+  assert.ok(pkg.files.includes('examples'));
+  assert.ok(pkg.files.includes('DESIGN.md'));
+  assert.ok(pkg.files.includes('PRODUCT.md'));
 });
 
 test('gitignore keeps local working notes, hub data, and dependencies out of git', () => {

@@ -29,7 +29,7 @@ function setup(t) {
 
 test('addTask fills defaults, normalizes tags, and assigns sequential IDs', (t) => {
   const { hub, projectDir } = setup(t);
-  const first = addTask(hub, 'demo', { title: '  Halaman login  ', tags: ['UI', 'auth', 'ui'] }, { now: T0 });
+  const first = addTask(hub, 'demo', { title: '  Halaman login  ', tags: ['#UI', 'auth', 'ui'] }, { now: T0 });
 
   assert.deepEqual(first, {
     id: 'T-0001',
@@ -65,6 +65,7 @@ test('addTask rejects invalid input without writing a file', (t) => {
     [{ title: 'x', priority: 'urgent' }, /Invalid priority/],
     [{ title: 'x', tags: 'ui' }, /tags must be an array/],
     [{ title: 'x', tags: [' '] }, /tags cannot be empty/],
+    [{ title: 'x', tags: ['#'] }, /tags cannot be empty/],
     [{ title: 'x', tags: [42] }, /tags must be strings/],
     [{ title: 'x', tags: ['a'.repeat(33)] }, /too long/],
     [{ title: 'x', status: 'done' }, /unknown field "status"/],
@@ -155,6 +156,22 @@ test('listTasks sorts by ID, filters by status, and reports broken files as warn
   assert.equal(next.id, 'T-0007');
 });
 
+test('task IDs stay monotonic after deletion and leftover prototypes', (t) => {
+  const { hub, projectDir } = setup(t);
+  addTask(hub, 'demo', { title: 'Satu' }, { now: T0 });
+  addTask(hub, 'demo', { title: 'Dua' }, { now: T0 });
+  addTask(hub, 'demo', { title: 'Tiga' }, { now: T0 });
+  removeTask(hub, 'demo', 'T-0003');
+
+  fs.mkdirSync(path.join(projectDir, 'prototypes', 'T-0003', 'old-v1'), { recursive: true });
+  const fourth = addTask(hub, 'demo', { title: 'Empat' }, { now: T0 });
+  assert.equal(fourth.id, 'T-0004');
+
+  removeTask(hub, 'demo', 'T-0004');
+  const fifth = addTask(hub, 'demo', { title: 'Lima' }, { now: T0 });
+  assert.equal(fifth.id, 'T-0005');
+});
+
 test('getTask and removeTask validate IDs and missing tasks', (t) => {
   const { hub } = setup(t);
   const created = addTask(hub, 'demo', { title: 'Hapus aku' }, { now: T0 });
@@ -197,7 +214,7 @@ test('CLI: task add, list, update work on the linked project', (t) => {
   const link = cli(['project', 'link', 'demo', '--name', 'Demo']);
   assert.equal(link.status, 0, link.stderr);
 
-  const add = cli(['task', 'add', 'Halaman', 'login', '--priority', 'high', '--tag', 'UI', '--tag', 'auth', '--desc', 'Form login']);
+  const add = cli(['task', 'add', 'Halaman', 'login', '--priority', 'high', '--tag', '#UI', '--tag', 'auth', '--desc', 'Form login']);
   assert.equal(add.status, 0, add.stderr);
   assert.match(add.stdout, /Created T-0001: Halaman login/);
 
@@ -230,6 +247,12 @@ test('CLI: task add, list, update work on the linked project', (t) => {
   const otherCwd = cli(['task', 'list', '--project', 'demo'], root);
   assert.equal(otherCwd.status, 0, otherCwd.stderr);
   assert.match(otherCwd.stdout, /T-0001/);
+  const globalProject = cli(['--project', 'demo', 'task', 'list'], root);
+  assert.equal(globalProject.status, 0, globalProject.stderr);
+  assert.match(globalProject.stdout, /T-0001/);
+  const globalProjectEquals = cli(['--project=demo', 'task', 'list'], root);
+  assert.equal(globalProjectEquals.status, 0, globalProjectEquals.stderr);
+  assert.match(globalProjectEquals.stdout, /T-0001/);
 });
 
 test('CLI: task errors are friendly and broken files show warnings', (t) => {
@@ -244,6 +267,13 @@ test('CLI: task errors are friendly and broken files show warnings', (t) => {
   const unlinked = runCli(['task', 'list'], { cwd: path.dirname(work), hub });
   assert.equal(unlinked.status, 1);
   assert.match(unlinked.stderr, /No project is linked/);
+
+  const swallowedFlag = cli(['task', 'add', 'foo', '--desc', '--priority', 'high']);
+  assert.equal(swallowedFlag.status, 1);
+  assert.match(swallowedFlag.stderr, /Option --desc requires a value/);
+  assert.equal(cli(['task', 'list']).stdout.includes('foo'), false);
+  assert.match(cli(['task', 'add', 'foo', '--project', '--priority', 'high']).stderr, /Option --project requires a value/);
+  assert.match(cli(['--project', 'demo', 'archive']).stderr, /only valid for task commands/);
 
   assert.equal(cli(['task', 'add', 'Valid']).status, 0);
   assert.match(cli(['task', 'update', 'T-0001']).stderr, /Nothing to update/);

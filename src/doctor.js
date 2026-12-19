@@ -14,7 +14,7 @@ function readDirSafe(dir) {
   }
 }
 
-function checkPrototypes(hubDir, slug, validTaskIds, projectsRoot, issues) {
+function checkPrototypes(slug, validTaskIds, projectsRoot, issues) {
   const projectPath = path.join(projectsRoot, slug);
   const protoRoot = path.join(projectPath, 'prototypes');
   for (const entry of readDirSafe(protoRoot)) {
@@ -135,7 +135,7 @@ export function doctorHub(hubDir) {
       if (match) validTaskIds.add(match[1]);
     }
 
-    checkPrototypes(hubDir, slug, validTaskIds, projectsRoot, issues);
+    checkPrototypes(slug, validTaskIds, projectsRoot, issues);
   }
 
   const { warnings } = listArchives(hubDir);

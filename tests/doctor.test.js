@@ -166,6 +166,9 @@ test('CLI: doctor prints healthy and issue reports; archive prints snapshot fail
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /Found 1 issue\(s\):/);
   assert.match(broken.stdout, /\[invalid-task\].*T-0002\.json/);
+  const strictBroken = cli(['doctor', '--strict']);
+  assert.equal(strictBroken.status, 1, strictBroken.stderr);
+  assert.match(strictBroken.stdout, /Found 1 issue\(s\):/);
   assert.match(cli(['doctor', 'extra']).stderr, /"doctor" does not take arguments/);
 
   const archived = archiveProject(hub, 'demo', {

@@ -11,6 +11,7 @@ import {
 import { archiveDownloadUrl, formatArchiveDate, formatBytes, sortArchives } from '/archive.js';
 import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
 import { createCanvasView } from '/canvas.js';
+import { FRAME_COUNT } from '/frame-presets.js';
 import {
   buildCreatePayload,
   buildUpdatePayload,
@@ -35,6 +36,7 @@ const state = {
   archivesLoaded: false,
   archivesLoading: false,
   archivesError: null,
+  archiveWarnings: [],
   archiveConfirm: null,
   archiveBusy: null,
   archiveErrors: {},
@@ -76,6 +78,7 @@ const els = {
   archiveSummary: document.getElementById('archive-summary'),
   archiveRefresh: document.getElementById('archive-refresh'),
   archiveNotice: document.getElementById('archive-notice'),
+  archiveWarnings: document.getElementById('archive-warnings'),
   archiveError: document.getElementById('archive-error'),
   archiveEmpty: document.getElementById('archive-empty'),
   archiveList: document.getElementById('archive-list'),
@@ -83,8 +86,8 @@ const els = {
 
 const canvasView = createCanvasView(document.getElementById('view-canvas'), {
   onRefresh: () => refreshProject(),
-  onSaveCanvas: async (slug, canvas) => {
-    const saved = await saveCanvas(slug, canvas);
+  onSaveCanvas: async (slug, canvas, options) => {
+    const saved = await saveCanvas(slug, canvas, options);
     if (state.detail && state.detail.project && state.detail.project.slug === slug) {
       state.detail.canvas = saved;
     }
@@ -242,8 +245,10 @@ async function loadProjects() {
 
 async function loadProject(slug) {
   const seq = (state.requestSeq += 1);
+  const sameProject =
+    state.slug === slug && state.detail && state.detail.project && state.detail.project.slug === slug;
   state.slug = slug;
-  state.detail = null;
+  if (!sameProject) state.detail = null;
   state.loading = true;
   state.error = null;
   storeProject(slug);
@@ -481,21 +486,29 @@ function wireTaskDialog() {
     state.editor = null;
   });
   els.taskDialog.addEventListener('cancel', (event) => {
-    if (state.mutating) event.preventDefault();
+    if (state.mutating) {
+      event.preventDefault();
+      return;
+    }
+    if (els.taskDeleteConfirm && !els.taskDeleteConfirm.hidden) {
+      event.preventDefault();
+      hideDeleteConfirm();
+    }
   });
   els.taskDialog.addEventListener('click', (event) => {
     if (event.target === els.taskDialog && !state.mutating) closeTaskDialog();
   });
 }
 
-function renderWarnings(warnings) {
-  els.warnings.replaceChildren();
+function renderWarningsInto(el, warnings) {
+  if (!el) return;
+  el.replaceChildren();
   if (!warnings || warnings.length === 0) {
-    els.warnings.hidden = true;
+    el.hidden = true;
     return;
   }
-  els.warnings.hidden = false;
-  els.warnings.append(
+  el.hidden = false;
+  el.append(
     h(
       'div',
       { class: 'warnings-head' },
@@ -516,6 +529,10 @@ function renderWarnings(warnings) {
       )
     )
   );
+}
+
+function renderWarnings(warnings) {
+  renderWarningsInto(els.warnings, warnings);
 }
 
 function renderColumn(column) {
@@ -543,7 +560,7 @@ function renderColumn(column) {
 }
 
 function renderFrameStrip(task) {
-  const { slots, overflow } = buildFrameSlots(task.prototypes, 3);
+  const { slots, overflow } = buildFrameSlots(task.prototypes, FRAME_COUNT);
   const strip = h('div', { class: 'card-frames', aria: { hidden: 'true' } });
   for (const slot of slots) {
     const frame = h('div', {
@@ -569,6 +586,7 @@ function renderCard(task) {
   const tags = task.tags || [];
   const description = task.description || '';
   const count = task.prototypeCount || 0;
+  const frameLabel = pluralize(count * FRAME_COUNT, 'frame');
   return h(
     'article',
     {
@@ -611,10 +629,10 @@ function renderCard(task) {
           'span',
           {
             class: `proto-count${count === 0 ? ' is-zero' : ''}`,
-            title: pluralize(count, 'prototype'),
-            aria: { label: pluralize(count, 'prototype') },
+            title: frameLabel,
+            aria: { label: frameLabel },
           },
-          `${count} ${count === 1 ? 'frame' : 'frames'}`
+          frameLabel
         )
       ),
       h('div', { class: 'card-foot' }, h('span', { class: 'task-id' }, task.id))
@@ -628,6 +646,11 @@ function renderCard(task) {
   );
 }
 
+function pluralUnit(count, singular, plural) {
+  const label = pluralize(count, singular, plural);
+  return label.slice(label.indexOf(' ') + 1);
+}
+
 function renderSheetStrip() {
   if (!els.sheetStrip) return;
   els.sheetStrip.replaceChildren();
@@ -637,30 +660,32 @@ function renderSheetStrip() {
   }
   const { project, tasks = [], prototypes = [], warnings = [] } = state.detail;
   const blocked = tasks.filter((task) => task.status === 'blocked').length;
+  const frameCount = prototypes.length * FRAME_COUNT;
   els.sheetStrip.hidden = false;
   append(els.sheetStrip, [
-    h('span', {}, h('b', {}, String(tasks.length)), ` ${tasks.length === 1 ? 'task' : 'tasks'}`),
     h(
       'span',
       {},
-      h('b', {}, String(prototypes.length)),
-      ` ${prototypes.length === 1 ? 'prototype' : 'prototypes'}`
+      h('b', {}, String(tasks.length)),
+      ` ${pluralUnit(tasks.length, 'task')}`
     ),
     h(
       'span',
       {},
-      h('b', {}, String(prototypes.length * 3)),
-      ` ${prototypes.length * 3 === 1 ? 'frame' : 'frames'}`
+      h('b', {}, String(prototypes.length)),
+      ` ${pluralUnit(prototypes.length, 'prototype')}`
+    ),
+    h(
+      'span',
+      {},
+      h('b', {}, String(frameCount)),
+      ` ${pluralUnit(frameCount, 'frame')}`
     ),
     blocked > 0
       ? h('span', { class: 'strip-warn' }, `${blocked} blocked`)
       : h('span', {}, '0 blocked'),
     warnings.length > 0
-      ? h(
-          'span',
-          { class: 'strip-warn' },
-          `${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`
-        )
+      ? h('span', { class: 'strip-warn' }, `${warnings.length} ${pluralUnit(warnings.length, 'warning')}`)
       : null,
     h('span', { class: 'strip-right' }, `project ${project.slug}`),
   ]);
@@ -791,12 +816,16 @@ async function loadArchives() {
   if (state.archivesLoading) return;
   state.archivesLoading = true;
   state.archivesError = null;
+  state.archiveWarnings = [];
   state.archiveConfirm = null;
   state.archiveErrors = {};
   renderArchiveView();
   try {
     const data = await getArchives();
-    state.archives = sortArchives(Array.isArray(data) ? data : []);
+    const archives = Array.isArray(data) ? data : data && Array.isArray(data.archives) ? data.archives : [];
+    const warnings = data && Array.isArray(data.warnings) ? data.warnings : [];
+    state.archives = sortArchives(archives);
+    state.archiveWarnings = warnings;
     state.archivesLoaded = true;
   } catch (error) {
     state.archivesError = error.message || 'Could not load archives.';
@@ -856,6 +885,10 @@ async function confirmArchiveRestore(file) {
     state.archiveNotice = {
       slug: result.slug,
       name: (result.manifest && result.manifest.name) || result.slug,
+      warning:
+        result.snapshot && result.snapshot.ok === false
+          ? `Hub snapshot failed: ${result.snapshot.error || 'unknown error'}.`
+          : null,
     };
     await refreshAfterRestore(result.slug);
     await loadArchives();
@@ -1016,6 +1049,7 @@ function renderArchiveItem(archive) {
 function renderArchiveView() {
   if (!els.archiveList) return;
   els.archiveSummary.replaceChildren();
+  renderWarningsInto(els.archiveWarnings, state.archiveWarnings);
   els.archiveNotice.replaceChildren();
   els.archiveNotice.hidden = true;
   els.archiveError.replaceChildren();
@@ -1038,9 +1072,14 @@ function renderArchiveView() {
 
   if (state.archiveNotice) {
     els.archiveNotice.hidden = false;
-    const { name, slug } = state.archiveNotice;
+    const { name, slug, warning } = state.archiveNotice;
     els.archiveNotice.append(
-      h('span', { class: 'archive-notice-text' }, `Restored "${name}" as an active project.`),
+      h(
+        'span',
+        { class: 'archive-notice-text' },
+        `Restored "${name}" as an active project.`,
+        warning ? h('span', { class: 'archive-notice-warning' }, ` ${warning}`) : null
+      ),
       h(
         'div',
         { class: 'archive-notice-actions' },

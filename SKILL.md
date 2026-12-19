@@ -165,15 +165,16 @@ taskvas archive <slug> --note "Short handover note"
 ```sh
 taskvas archive list
 taskvas restore <slug|path.zip>
-taskvas restore <slug|path.zip> --force
 ```
 
-- `restore` fails if an active project with the same slug exists. `--force` archives the active
-  project first (renamed with a `-pre-restore-<timestamp>` suffix) and then restores. Confirm with
-  the user before restoring or using `--force`; never delete an active project manually to resolve
-  the conflict.
+- `restore` fails if an active project with the same slug exists. `--force` is rejected in this
+  version, so ask the user to archive or remove the active project through the CLI first if they
+  want to replace it. Confirm with the user before restoring; never delete an active project
+  manually to resolve the conflict. Restored projects include their `canvas.json` layout and
+  re-link recorded project folders that still exist.
 - `taskvas doctor` checks hub integrity (links, task JSON, prototypes, archives). Run it if
-  something looks inconsistent and report issues instead of hand-editing hub files.
+  something looks inconsistent and report issues instead of hand-editing hub files. Pass
+  `--strict` when you need a non-zero exit code for scripts or CI.
 
 ## Never do
 

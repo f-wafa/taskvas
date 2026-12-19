@@ -39,6 +39,20 @@ async function jsonRequest(url, method, body, headers = {}) {
 test('write API: POST, PATCH, DELETE task and validation statuses', async (t) => {
   const { url, projectDir } = await withServer(t);
 
+  const plainText = await fetch(`${url}/api/projects/demo/tasks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ title: 'CSRF task' }),
+  });
+  assert.equal(plainText.status, 415);
+  assert.match((await plainText.json()).error, /application\/json/i);
+  const foreignOrigin = await fetch(`${url}/api/projects/demo/tasks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+    body: JSON.stringify({ title: 'Foreign origin task' }),
+  });
+  assert.equal(foreignOrigin.status, 403);
+
   const create = await jsonRequest(`${url}/api/projects/demo/tasks`, 'POST', {
     title: 'Halaman login',
     description: 'Form login',
@@ -127,6 +141,13 @@ test('write API: POST, PATCH, DELETE task and validation statuses', async (t) =>
   assert.equal(delInvalid.status, 400);
   const delWrongMethod = await jsonRequest(`${url}/api/projects/demo/tasks/T-0002`, 'POST', {});
   assert.equal(delWrongMethod.status, 405);
+
+  fs.writeFileSync(path.join(projectDir, 'tasks', 'T-0002.json'), '{ broken');
+  const corruptPatch = await jsonRequest(`${url}/api/projects/demo/tasks/T-0002`, 'PATCH', {
+    status: 'done',
+  });
+  assert.equal(corruptPatch.status, 500);
+  assert.match((await corruptPatch.json()).error, /Invalid JSON/);
 });
 
 test('write API: PUT canvas validates strictly and persists atomically', async (t) => {
@@ -199,6 +220,13 @@ test('write API: archive download, traversal rejection, and restore', async (t) 
   const byName = await fetch(`${url}/api/archives/other.zip/download`);
   assert.equal(byName.status, 200);
   assert.deepEqual(Buffer.from(await byName.arrayBuffer()), fs.readFileSync(archived.path));
+
+  const newerDir = path.join(hub, 'archive', '2026', '12', '16');
+  fs.mkdirSync(newerDir, { recursive: true });
+  fs.writeFileSync(path.join(newerDir, 'other.zip'), 'newer archive copy');
+  const latestByName = await fetch(`${url}/api/archives/other.zip/download`);
+  assert.equal(latestByName.status, 200);
+  assert.equal(Buffer.from(await latestByName.arrayBuffer()).toString(), 'newer archive copy');
 
   const missingZip = await fetch(`${url}/api/archives/2026/12/15/missing.zip/download`);
   assert.equal(missingZip.status, 404);

@@ -155,12 +155,18 @@ test('CLI skill install and status work with --agents, --all, and --home', (t) =
     fs.readFileSync(path.join(home, '.gemini', 'config', 'skills', 'taskvas', 'SKILL.md'), 'utf8'),
     SKILL
   );
+  assert.equal(
+    fs.readFileSync(path.join(home, '.gemini', 'antigravity-cli', 'skills', 'taskvas', 'SKILL.md'), 'utf8'),
+    SKILL
+  );
   assert.equal(fs.readFileSync(path.join(home, '.hermes', 'skills', 'taskvas', 'SKILL.md'), 'utf8'), SKILL);
   assert.equal(fs.existsSync(path.join(home, '.claude')), false);
 
   const status = runCli(['skill', 'status', '--home', home]);
   assert.equal(status.status, 0, status.stderr);
   assert.match(status.stdout, /Codex\s+installed/);
+  assert.match(status.stdout, /Antigravity\s+installed/);
+  assert.match(status.stdout, /antigravity-cli/);
   assert.match(status.stdout, /Claude Code\s+missing/);
   assert.match(status.stdout, /OpenCode\s+missing/);
 
@@ -171,6 +177,10 @@ test('CLI skill install and status work with --agents, --all, and --home', (t) =
   for (const target of SKILL_TARGETS) {
     assert.equal(fs.readFileSync(skillInstallPath(target, { home }), 'utf8'), SKILL);
   }
+  assert.equal(
+    fs.readFileSync(path.join(home, '.gemini', 'antigravity-cli', 'skills', 'taskvas', 'SKILL.md'), 'utf8'),
+    SKILL
+  );
 
   const bad = runCli(['skill', 'install', '--agents', 'vscode', '--home', home]);
   assert.equal(bad.status, 1);

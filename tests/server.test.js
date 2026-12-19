@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { archiveProject } from '../src/archive.js';
@@ -85,6 +86,54 @@ test('server core: health, projects list, project detail, and bind host', async 
   assert.match((await badMethod.json()).error, /method not allowed/i);
 });
 
+test('server core: version option overrides /api/health', async (t) => {
+  const { url } = await withServer(t, { version: '9.9.9-custom' });
+  const health = await fetch(`${url}/api/health`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true, version: '9.9.9-custom' });
+});
+
+test('server core: rejects non-local Host headers and foreign Origins', async (t) => {
+  const { url, server } = await withServer(t);
+  const port = server.address().port;
+  const rawHealth = (host) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        { hostname: '127.0.0.1', port, path: '/api/health', headers: { Host: host } },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+          });
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+  const badHost = await rawHealth(`evil.example:${port}`);
+  assert.equal(badHost.status, 403);
+  assert.match(badHost.body, /local host/i);
+  const badPort = await rawHealth('127.0.0.1:1');
+  assert.equal(badPort.status, 403);
+  assert.equal((await rawHealth(`localhost:${port}`)).status, 200);
+  assert.equal((await rawHealth(`127.0.0.1:${port}`)).status, 200);
+
+  const foreignOrigin = await fetch(`${url}/api/health`, {
+    headers: { Origin: 'https://evil.example' },
+  });
+  assert.equal(foreignOrigin.status, 403);
+  assert.match((await foreignOrigin.json()).error, /Cross-origin/i);
+  const mismatchedLocalOrigin = await fetch(`${url}/api/health`, {
+    headers: { Origin: `http://localhost:${port}` },
+  });
+  assert.equal(mismatchedLocalOrigin.status, 403);
+  const sameOrigin = await fetch(`${url}/api/health`, { headers: { Origin: url } });
+  assert.equal(sameOrigin.status, 200);
+});
+
 test('project detail includes broken file warnings, prototype warnings, and canvas handling', async (t) => {
   const { hub, projectDir, url } = await withServer(t);
 
@@ -127,27 +176,36 @@ test('GET /api/archives returns archive list with manifests', async (t) => {
     now: T0,
     snapshot: () => ({ ok: true, commit: null }),
   });
+  const badDir = path.join(hub, 'archive', '2026', '12', '16');
+  fs.mkdirSync(badDir, { recursive: true });
+  fs.writeFileSync(path.join(badDir, 'broken.zip'), 'not a zip');
 
   const res = await fetch(`${url}/api/archives`);
   assert.equal(res.status, 200);
-  const archives = await res.json();
-  assert.ok(Array.isArray(archives));
-  assert.equal(archives.length, 1);
-  assert.equal(archives[0].file, '2026/12/15/other.zip');
-  assert.equal(archives[0].slug, 'other');
-  assert.equal(archives[0].name, 'Other Project');
-  assert.equal(archives[0].manifest.slug, 'other');
-  assert.deepEqual(archives[0].manifest.counts, { tasks: 1, done: 0, prototypes: 0 });
+  const data = await res.json();
+  assert.equal(data.archives.length, 1);
+  assert.equal(data.archives[0].file, '2026/12/15/other.zip');
+  assert.equal(data.archives[0].slug, 'other');
+  assert.equal(data.archives[0].name, 'Other Project');
+  assert.equal(data.archives[0].manifest.slug, 'other');
+  assert.deepEqual(data.archives[0].manifest.counts, { tasks: 1, done: 0, prototypes: 0 });
+  assert.equal(data.warnings.length, 1);
+  assert.equal(data.warnings[0].file, '2026/12/16/broken.zip');
 });
 
 test('static UI and prototype files are served with traversal protection', async (t) => {
-  const { url, hub, root } = await withServer(t);
+  const { url, hub, root, protoDir } = await withServer(t);
+  fs.writeFileSync(path.join(protoDir, 'evil.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
   const secretFile = path.join(root, 'secret.txt');
   fs.writeFileSync(secretFile, 'TOP SECRET');
 
   const home = await fetch(`${url}/`);
   assert.equal(home.status, 200);
   assert.match(home.headers.get('content-type'), /text\/html/);
+  const csp = home.headers.get('content-security-policy') || '';
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /object-src 'none'/);
   assert.match(await home.text(), /Taskvas/);
 
   const protoHtml = await fetch(`${url}/p/demo/prototypes/T-0001/login-v1/index.html`);
@@ -162,6 +220,12 @@ test('static UI and prototype files are served with traversal protection', async
   const css = await fetch(`${url}/p/demo/prototypes/T-0001/login-v1/assets/style.css`);
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type'), /text\/css/);
+
+  const svg = await fetch(`${url}/p/demo/prototypes/T-0001/login-v1/evil.svg`);
+  assert.equal(svg.status, 200);
+  assert.match(svg.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(svg.headers.get('content-security-policy') || '', /sandbox/);
+  assert.match(protoHtml.headers.get('content-security-policy') || '', /sandbox/);
 
   const head = await fetch(`${url}/p/demo/prototypes/T-0001/login-v1/index.html`, { method: 'HEAD' });
   assert.equal(head.status, 200);

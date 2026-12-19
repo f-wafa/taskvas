@@ -7,17 +7,9 @@ import {
   isInside,
   removePath,
   resolveHubDir,
-  slugify,
   validateSlug,
 } from '../src/hub.js';
 import { makeTempDir, removeDir } from './helpers.js';
-
-test('slugify turns a project name into a safe slug', () => {
-  assert.equal(slugify('Toko Online'), 'toko-online');
-  assert.equal(slugify('  Café & Résumé!! '), 'cafe-resume');
-  assert.equal(slugify('a'.repeat(80)), 'a'.repeat(63));
-  assert.throws(() => slugify('!!!'), /Cannot derive a slug/);
-});
 
 test('validateSlug accepts lowercase slugs and rejects everything else', () => {
   assert.equal(validateSlug('toko-online-2'), 'toko-online-2');

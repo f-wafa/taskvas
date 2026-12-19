@@ -20,8 +20,11 @@
     "bin",
     "src",
     "web",
+    "examples",
     "SKILL.md",
     "README.md",
+    "DESIGN.md",
+    "PRODUCT.md",
     "CHANGELOG.md",
     "LICENSE"
   ],

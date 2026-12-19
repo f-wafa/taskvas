@@ -46,10 +46,6 @@ export async function apiFetch(path, options = {}) {
   return data;
 }
 
-export function getHealth() {
-  return apiFetch('/api/health');
-}
-
 export function getProjects() {
   return apiFetch('/api/projects');
 }
@@ -89,9 +85,11 @@ export function deleteTask(slug, id) {
   });
 }
 
-export function saveCanvas(slug, canvas) {
-  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/canvas`, {
+export function saveCanvas(slug, canvas, { keepalive = false } = {}) {
+  const options = {
     method: 'PUT',
     body: canvas,
-  });
+  };
+  if (keepalive) options.keepalive = true;
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/canvas`, options);
 }

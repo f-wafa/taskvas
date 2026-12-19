@@ -32,8 +32,8 @@ Commands:
                                                               Update a task (--tag replaces all tags)
   archive [<slug>] [--note <text>]                            Archive a project to a zip (default: project linked to cwd)
   archive list                                                List archives in the hub
-  restore <slug|path.zip> [--force]                           Restore an archive into an active project
-  doctor                                                      Check hub integrity (links, tasks, prototypes, archives)
+  restore <slug|path.zip>                                     Restore an archive as an active project
+  doctor [--strict]                                           Check hub integrity (links, tasks, prototypes, archives; --strict exits 1 on issues)
   skill install [agents...] [--agents <list>] [--all] [--home <dir>]
                                                               Install the @taskvas AI skill for Codex, Claude Code, Antigravity, Hermes, or OpenCode
   skill status [--home <dir>]                                 Show where the @taskvas skill is installed
@@ -44,23 +44,37 @@ Options:
   --project <slug>  Project for task commands (default: project linked to the current folder)
 `;
 
-function splitHubFlag(args) {
+function splitGlobalFlags(args) {
   const rest = [];
   let hub;
+  let project;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--hub') {
-      if (i + 1 >= args.length) throw new Error('Option --hub requires a directory.');
-      hub = args[i + 1];
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new Error('Option --hub requires a directory.');
+      }
+      hub = value;
       i += 1;
     } else if (arg.startsWith('--hub=')) {
       hub = arg.slice('--hub='.length);
       if (!hub) throw new Error('Option --hub requires a directory.');
+    } else if (arg === '--project') {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new Error('Option --project requires a value.');
+      }
+      project = value;
+      i += 1;
+    } else if (arg.startsWith('--project=')) {
+      project = arg.slice('--project='.length);
+      if (!project) throw new Error('Option --project requires a value.');
     } else {
       rest.push(arg);
     }
   }
-  return { hub, rest };
+  return { hub, project, rest };
 }
 
 function parseCommandArgs(args, spec) {
@@ -87,6 +101,9 @@ function parseCommandArgs(args, spec) {
     if (value === undefined) {
       i += 1;
       value = args[i];
+      if (value !== undefined && value.startsWith('--')) {
+        throw new Error(`Option --${name} requires a value.`);
+      }
     }
     if (value === undefined) throw new Error(`Option --${name} requires a value.`);
     if (type === 'multi') {
@@ -140,11 +157,11 @@ function projectCommand(args, { hubDir, cwd, out }) {
   );
 }
 
-function taskProject(hubDir, cwd, flags) {
-  return flags.project || resolveProjectSlug(hubDir, cwd);
+function taskProject(hubDir, cwd, flags, globalProject) {
+  return flags.project || globalProject || resolveProjectSlug(hubDir, cwd);
 }
 
-function taskCommand(args, { hubDir, cwd, out, err }) {
+function taskCommand(args, { hubDir, cwd, out, err, project }) {
   const [subcommand, ...rest] = args;
 
   if (subcommand === 'add') {
@@ -160,7 +177,7 @@ function taskCommand(args, { hubDir, cwd, out, err }) {
         'Usage: taskvas task add <title> [--desc <text>] [--priority low|medium|high] [--tag <tag>]...'
       );
     }
-    const slug = taskProject(hubDir, cwd, flags);
+    const slug = taskProject(hubDir, cwd, flags, project);
     const task = addTask(hubDir, slug, {
       title,
       description: flags.desc === undefined ? '' : flags.desc,
@@ -174,7 +191,7 @@ function taskCommand(args, { hubDir, cwd, out, err }) {
   if (subcommand === 'list') {
     const { positionals, flags } = parseCommandArgs(rest, { project: 'string', status: 'string' });
     if (positionals.length > 0) throw new Error('"task list" does not take positional arguments.');
-    const slug = taskProject(hubDir, cwd, flags);
+    const slug = taskProject(hubDir, cwd, flags, project);
     const { tasks, warnings } = listTasks(hubDir, slug, { status: flags.status });
     for (const warning of warnings) err(`Warning: ${warning.file}: ${warning.message}`);
     if (tasks.length === 0) {
@@ -211,7 +228,7 @@ function taskCommand(args, { hubDir, cwd, out, err }) {
     if (Object.keys(patch).length === 0) {
       throw new Error('Nothing to update: pass at least one of --title, --desc, --status, --priority, --tag.');
     }
-    const slug = taskProject(hubDir, cwd, flags);
+    const slug = taskProject(hubDir, cwd, flags, project);
     const task = updateTask(hubDir, slug, positionals[0], patch);
     out(`Updated ${task.id}: ${task.status}, ${task.priority}`);
     return 0;
@@ -263,7 +280,7 @@ function archiveCommand(args, { hubDir, cwd, out, err }) {
 function restoreCommand(args, { hubDir, out, err }) {
   const { positionals, flags } = parseCommandArgs(args, { force: 'boolean' });
   if (positionals.length !== 1) {
-    throw new Error('Usage: taskvas restore <slug|path.zip> [--force]');
+    throw new Error('Usage: taskvas restore <slug|path.zip>');
   }
   const result = restoreArchive(hubDir, positionals[0], { force: Boolean(flags.force) });
   out(`Restored "${result.slug}" -> ${result.dir}`);
@@ -274,7 +291,7 @@ function restoreCommand(args, { hubDir, out, err }) {
 }
 
 function doctorCommand(args, { hubDir, out }) {
-  const { positionals } = parseCommandArgs(args, {});
+  const { positionals, flags } = parseCommandArgs(args, { strict: 'boolean' });
   if (positionals.length > 0) throw new Error('"doctor" does not take arguments.');
   const report = doctorHub(hubDir);
   out(`Hub: ${hubDir}`);
@@ -286,7 +303,7 @@ function doctorCommand(args, { hubDir, out }) {
   for (const issue of report.issues) {
     out(`  [${issue.code}] ${issue.message}`);
   }
-  return 0;
+  return flags.strict ? 1 : 0;
 }
 
 async function startCommand(args, { hubDir, out }) {
@@ -404,13 +421,16 @@ export async function main(argv, io = {}) {
   const env = io.env || process.env;
 
   try {
-    const { hub, rest } = splitHubFlag(argv);
+    const { hub, project, rest } = splitGlobalFlags(argv);
     const hubDir = resolveHubDir({ hub, env });
     const [command, ...args] = rest;
 
     if (!command || command === 'help' || command === '--help' || command === '-h') {
       out(HELP);
       return 0;
+    }
+    if (project && command !== 'task') {
+      throw new Error('Option --project is only valid for task commands.');
     }
 
     if (command === 'where') {
@@ -422,7 +442,7 @@ export async function main(argv, io = {}) {
     if (command === 'start') return await startCommand(args, { hubDir, out });
     if (command === 'stop') return await stopCommand(args, { hubDir, out });
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
-    if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err });
+    if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err, project });
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
     if (command === 'restore') return restoreCommand(args, { hubDir, out, err });
     if (command === 'doctor') return doctorCommand(args, { hubDir, out });

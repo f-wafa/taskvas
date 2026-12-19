@@ -67,8 +67,9 @@ All screenshots use the bundled [`examples/demo`](./examples/demo) hub (Mira Cer
   `Reset position` and `Reset layout` restore the original auto-layout.
 - **Responsive prototypes** — each prototype is a folder with `index.html` and an optional
   `mobile.html`. The mobile frame uses `mobile.html` when present and falls back to `index.html`.
-- **Archive & restore** — archive a project into a verified zip, browse metadata in the Archive
-  view, download or restore it. Restores never overwrite an active project with the same slug.
+- **Archive & restore** — archive a project into a verified zip (including its canvas layout),
+  browse metadata in the Archive view, download or restore it. Restores re-link project folders
+  that still exist and never overwrite an active project with the same slug.
 - **Portable hub** — tasks, projects, prototypes, canvas layouts, and archives live in one
   directory (`~/.taskvas` by default or `$TASKVAS_HOME`). Hub snapshots use a local git repository
   on a best-effort basis.
@@ -204,11 +205,12 @@ $env:TASKVAS_HOME = "$HOME\taskvas-hub"
   - **Reset layout** returns every frame to its auto-layout slot and re-fits the view.
   Frame positions are saved with a short debounce (600 ms) to
   `PUT /api/projects/:slug/canvas`; failed saves show a retry action, and pending saves flush when
-  switching projects or closing the page.
-- **Archive** — lists archives newest first with name, slug, date, counts, size, path, and note.
-  Download the zip, or restore with an inline two-step confirmation. Restoring a slug that is still
-  active returns a conflict error shown on that item; after a successful restore the archive list
-  and project picker refresh and the restored project is selected.
+  switching projects or closing the page (using a keepalive request on `pagehide`).
+- **Archive** — lists archives newest first with name, slug, date, counts, size, path, and note,
+  and surfaces corrupt archive files as a non-blocking warning banner. Download the zip, or restore
+  with an inline two-step confirmation. Restoring a slug that is still active returns a conflict
+  error shown on that item; after a successful restore the archive list and project picker refresh
+  and the restored project is selected.
 
 The interface is keyboard navigable and respects reduced-motion preferences.
 
@@ -229,7 +231,7 @@ Taskvas ships with a manual-only agent skill in [`SKILL.md`](./SKILL.md).
   |---|---|
   | Codex | `~/.codex/skills/taskvas/SKILL.md` |
   | Claude Code | `~/.claude/skills/taskvas/SKILL.md` |
-  | Antigravity | `~/.gemini/config/skills/taskvas/SKILL.md` (Antigravity CLI: `~/.gemini/antigravity-cli/skills/taskvas/SKILL.md`) |
+  | Antigravity | `~/.gemini/config/skills/taskvas/SKILL.md` and `~/.gemini/antigravity-cli/skills/taskvas/SKILL.md` (installed together) |
   | Hermes | `~/.hermes/skills/taskvas/SKILL.md` |
   | OpenCode | `~/.config/opencode/skills/taskvas/SKILL.md` |
 
@@ -279,20 +281,24 @@ The hub is a single folder. Its default location is `~/.taskvas`; override it wi
   (`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`).
 - **Tasks.** `tasks/T-000N.json` holds `id`, `title`, `description`, `status`
   (`todo | doing | done | blocked`), `priority` (`low | medium | high`), `tags`, `createdAt`, and
-  `updatedAt`. IDs are sequential per project; unknown fields are rejected on write.
+  `updatedAt`. IDs are sequential per project and not reused after deletion (a monotonic
+  `tasks/.next-id` counter is kept alongside the task files); unknown fields are rejected on write.
 - **Prototypes.** Discovered automatically at `prototypes/<taskId>/<prototypeSlug>/index.html` and
   identified as `<taskId>/<prototypeSlug>`. No JSON links a task to its prototype.
 - **Canvas.** `canvas.json` stores world coordinates per frame (`desktop`, `tablet`, `mobile`).
   Missing entries fall back to the auto layout: desktop x=0, tablet x=1600, mobile x=2440, and the
   next prototype rows down by 1264.
 - **Archives.** Written under `archive/YYYY/MM/DD/<slug>.zip` with `archive.json`, `project.md`,
-  `tasks/`, and `prototypes/`. Creation verifies the zip before deleting the active project folder
-  and never overwrites an existing archive (a `-2`, `-3`, … suffix is added instead). Restore
-  extracts to staging and refuses to overwrite an active slug with the same name.
-- **Snapshots.** After archive and restore operations, Taskvas makes a best-effort local git commit
-  inside the hub (`snapshot: <label>`) so hub history can be inspected or rolled back.
+  `canvas.json` when present, `tasks/`, and `prototypes/`. Creation verifies the zip before
+  deleting the active project folder and never overwrites an existing archive (a `-2`, `-3`, …
+  suffix is added instead). Restore extracts to staging, re-links any recorded project folders
+  that still exist, and refuses to overwrite an active slug with the same name.
+- **Snapshots.** Before archive and restore operations, Taskvas makes a best-effort local git commit
+  inside the hub (`snapshot: <label>`) so hub history can be inspected or rolled back to the state
+  just before the mutation.
 - **Atomic writes.** Hub files are written atomically, and `taskvas doctor` checks links, tasks,
-  prototypes, and archives for corruption or orphans.
+  prototypes, and archives for corruption or orphans. Use `taskvas doctor --strict` to exit 1 when
+  issues are found.
 
 ## Demo hub
 
@@ -301,18 +307,23 @@ studio. It contains a project description, four tasks across all four board colu
 self-contained responsive prototypes (`home-v1` with desktop and mobile layouts, and `booking-v1`
 with an interactive booking form and confirmation).
 
-From the repository root:
+From the repository root, copy the demo hub to a temporary directory so running, archiving, or
+restoring never mutates the git-tracked `examples/demo` folder:
 
 ```sh
 npm install
-TASKVAS_HOME="$PWD/examples/demo" npm start
+cp -R examples/demo /tmp/taskvas-demo
+TASKVAS_HOME=/tmp/taskvas-demo npm start
 ```
 
 PowerShell:
 
 ```powershell
 npm install
-$env:TASKVAS_HOME = "$PWD\examples\demo"; npm start
+$demo = Join-Path $env:TEMP "taskvas-demo"
+if (Test-Path $demo) { Remove-Item -Recurse -Force $demo }
+Copy-Item -Recurse examples/demo $demo
+$env:TASKVAS_HOME = $demo; npm start
 ```
 
 Open the URL printed by the server (default `http://127.0.0.1:4317`):
@@ -323,10 +334,9 @@ Open the URL printed by the server (default `http://127.0.0.1:4317`):
 - **Archive** is empty until you archive the project.
 
 The example folder is itself a portable hub, so it has no `links.json` (link entries use absolute
-paths). To try the CLI against it without changing the repository, copy it first:
+paths). To try the CLI against the copied hub:
 
 ```sh
-cp -R examples/demo /tmp/taskvas-demo
 cd /tmp/taskvas-demo
 TASKVAS_HOME=/tmp/taskvas-demo taskvas project link demo .
 TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
@@ -346,16 +356,17 @@ TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
 | `taskvas task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...` | Update a task; `--tag` replaces all tags. |
 | `taskvas archive [<slug>] [--note <text>]` | Archive a project to a verified zip (default: project linked to cwd). |
 | `taskvas archive list` | List archives in the hub. |
-| `taskvas restore <slug\|path.zip> [--force]` | Restore an archive into an active project. `--force` is rejected explicitly in this version. |
-| `taskvas doctor` | Check hub integrity and print any issues; exits 0 even when issues are found. |
+| `taskvas restore <slug\|path.zip>` | Restore an archive as an active project. `--force` is rejected explicitly in this version. |
+| `taskvas doctor [--strict]` | Check hub integrity and print any issues; exits 0 even when issues are found unless `--strict` is passed. |
 | `taskvas skill install [agents...] [--agents <list>] [--all] [--home <dir>]` | Install the `@taskvas` AI skill for Codex, Claude Code, Antigravity, Hermes, or OpenCode. Prompts when no agents are given. |
 | `taskvas skill status [--home <dir>]` | Show which agents have the current `SKILL.md` and where it lives. |
 | `taskvas help` | Show CLI help. |
 
-Global options:
+Global options (usable before or after the subcommand):
 
 - `--hub <dir>` — hub directory for this invocation (default `$TASKVAS_HOME` or `~/.taskvas`).
-- `--project <slug>` — project for `task` commands (default: project linked to the current folder).
+- `--project <slug>` — project for task commands (`task add`, `task list`, `task update`) instead
+  of the folder linked to the current directory.
 
 ## Development
 

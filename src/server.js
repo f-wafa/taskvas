@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { httpError } from './errors.js';
 import { SLUG_PATTERN, isInside, writeJsonAtomic } from './hub.js';
 import { listProjects, readProject } from './projects.js';
 import { TASK_ID_PATTERN, addTask, listTasks, removeTask, updateTask } from './tasks.js';
@@ -15,6 +16,77 @@ const DEFAULT_WEB_DIR = fileURLToPath(new URL('../web/', import.meta.url));
 const MAX_BODY_BYTES = 1024 * 1024;
 const ARCHIVE_FILE_PATTERN = /^\d{4}\/\d{2}\/\d{2}\/[a-z0-9][a-z0-9-]*\.zip$/;
 const ARCHIVE_BASENAME_PATTERN = /^[a-z0-9][a-z0-9-]*\.zip$/;
+const UI_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; " +
+  "object-src 'none'; base-uri 'none'; form-action 'self'";
+const UI_SECURITY_HEADERS = {
+  'Content-Security-Policy': UI_CSP,
+};
+const PROTOTYPE_CSP = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
+const LOCAL_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+
+function parseLocalHost(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  let parsed;
+  try {
+    parsed = new URL(`http://${value.trim()}`);
+  } catch {
+    return null;
+  }
+  if (
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== '/' ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    return null;
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (!LOCAL_HOSTNAMES.has(hostname)) return null;
+  return { hostname, port: parsed.port ? Number(parsed.port) : null };
+}
+
+function parseLocalOrigin(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  if (
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== '/' ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    return null;
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (!LOCAL_HOSTNAMES.has(hostname)) return null;
+  const port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+  return { hostname, port };
+}
+
+function validateRequestAuthority(req) {
+  const localPort = req.socket && req.socket.localPort;
+  const host = parseLocalHost(req.headers.host);
+  if (!host) throw httpError(403, 'Requests must use a local host address.');
+  if (localPort && (host.port === null ? localPort !== 80 : host.port !== localPort)) {
+    throw httpError(403, 'Invalid Host header.');
+  }
+  const originHeader = req.headers.origin;
+  if (originHeader !== undefined) {
+    const origin = parseLocalOrigin(originHeader);
+    if (!origin || origin.hostname !== host.hostname || (localPort && origin.port !== localPort)) {
+      throw httpError(403, 'Cross-origin requests are not allowed.');
+    }
+  }
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -42,23 +114,8 @@ function mimeType(file) {
   return MIME_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
 }
 
-function httpError(status, message) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
-}
-
 function errorStatus(error) {
   if (error && Number.isInteger(error.status)) return error.status;
-  if (error && error.code === 'PROJECT_EXISTS') return 409;
-  if (error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code)) return 500;
-  const message = error && error.message ? error.message : '';
-  if (/not found/i.test(message)) return 404;
-  if (/already exists/i.test(message)) return 409;
-  if (/cannot restore/i.test(message)) return 409;
-  const clientError =
-    /invalid|unsafe|missing|required|must be|cannot be empty|too long|unknown|no fields to update|unsupported|verification failed|does not match|no project\.md/i;
-  if (clientError.test(message)) return 400;
   return 500;
 }
 
@@ -165,6 +222,11 @@ function readBody(req, limit = MAX_BODY_BYTES) {
 }
 
 async function readJsonBody(req) {
+  const contentType = req.headers['content-type'];
+  const mediaType = contentType ? contentType.split(';', 1)[0].trim().toLowerCase() : '';
+  if (mediaType !== 'application/json') {
+    throw httpError(415, 'Content-Type must be application/json.');
+  }
   const buffer = await readBody(req);
   if (buffer.length === 0) throw httpError(400, 'Request body is required.');
   let data;
@@ -229,14 +291,11 @@ function handlePrototypeFile(req, res, hubDir, segments) {
     sendJson(res, 400, { error: 'Invalid path.' }, req.method);
     return;
   }
-  const ext = path.extname(realTarget).toLowerCase();
-  const isHtml = ext === '.html' || ext === '.htm';
-  const extraHeaders = isHtml
-    ? {
-        'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-modals allow-popups',
-      }
-    : {};
-  sendFile(req, res, realTarget, { extraHeaders });
+  sendFile(req, res, realTarget, {
+    extraHeaders: {
+      'Content-Security-Policy': PROTOTYPE_CSP,
+    },
+  });
 }
 
 function resolveProjectOrThrow(hubDir, slug) {
@@ -288,6 +347,36 @@ async function handleCanvasWrite(req, res, hubDir, slug) {
   sendJson(res, 200, canvas, req.method);
 }
 
+function findArchiveByBasename(hubDir, basename) {
+  const root = path.resolve(hubDir, 'archive');
+  const matches = [];
+  const walk = (dir, prefix) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    for (const entry of entries) {
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(path.join(dir, entry.name), relative);
+      } else if (
+        entry.isFile() &&
+        entry.name === basename &&
+        ARCHIVE_FILE_PATTERN.test(relative)
+      ) {
+        matches.push(relative);
+      }
+    }
+  };
+  walk(root, '');
+  matches.sort((a, b) => b.localeCompare(a));
+  if (matches.length === 0) return null;
+  return path.resolve(root, ...matches[0].split('/'));
+}
+
 function resolveArchiveDownload(hubDir, fileSegments) {
   let relative;
   if (fileSegments.length === 1) {
@@ -295,10 +384,9 @@ function resolveArchiveDownload(hubDir, fileSegments) {
     if (!ARCHIVE_BASENAME_PATTERN.test(basename)) {
       throw httpError(400, `Invalid archive file name ${JSON.stringify(basename)}.`);
     }
-    const { archives } = listArchives(hubDir);
-    const found = archives.find((archive) => path.posix.basename(archive.file) === basename);
+    const found = findArchiveByBasename(hubDir, basename);
     if (!found) throw httpError(404, `Archive file not found: ${basename}`);
-    return found.path;
+    return found;
   }
   relative = fileSegments.join('/');
   if (!ARCHIVE_FILE_PATTERN.test(relative)) {
@@ -361,13 +449,13 @@ async function handleArchiveRestore(req, res, hubDir) {
   );
 }
 
-async function handleApi(req, res, hubDir, pathname) {
+async function handleApi(req, res, hubDir, pathname, version) {
   if (pathname === '/api/health') {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendJson(res, 405, { error: 'Method not allowed.' }, req.method);
       return;
     }
-    sendJson(res, 200, { ok: true, version: VERSION }, req.method);
+    sendJson(res, 200, { ok: true, version }, req.method);
     return;
   }
 
@@ -385,8 +473,8 @@ async function handleApi(req, res, hubDir, pathname) {
       sendJson(res, 405, { error: 'Method not allowed.' }, req.method);
       return;
     }
-    const { archives } = listArchives(hubDir);
-    sendJson(res, 200, archives, req.method);
+    const { archives, warnings } = listArchives(hubDir);
+    sendJson(res, 200, { archives, warnings }, req.method);
     return;
   }
 
@@ -453,6 +541,12 @@ async function handleApi(req, res, hubDir, pathname) {
 }
 
 async function handleRequest(req, res, { hubDir, webRoot, version }) {
+  try {
+    validateRequestAuthority(req);
+  } catch (error) {
+    sendJson(res, error.status || 403, { error: error.message }, req.method);
+    return;
+  }
   let url;
   try {
     url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -464,7 +558,7 @@ async function handleRequest(req, res, { hubDir, webRoot, version }) {
 
   if (pathname === '/api' || pathname.startsWith('/api/')) {
     try {
-      await handleApi(req, res, hubDir, pathname);
+      await handleApi(req, res, hubDir, pathname, version);
     } catch (error) {
       if (!res.headersSent) sendJson(res, errorStatus(error), { error: error.message }, req.method);
       else res.destroy();
@@ -503,7 +597,7 @@ async function handleRequest(req, res, { hubDir, webRoot, version }) {
   }
 
   if (pathname === '/' || pathname === '') {
-    sendFile(req, res, path.join(webRoot, 'index.html'));
+    sendFile(req, res, path.join(webRoot, 'index.html'), { extraHeaders: UI_SECURITY_HEADERS });
     return;
   }
   const segments = decodeSegments(pathname);
@@ -529,7 +623,7 @@ async function handleRequest(req, res, { hubDir, webRoot, version }) {
     sendJson(res, 400, { error: 'Invalid path.' }, req.method);
     return;
   }
-  sendFile(req, res, realTarget);
+  sendFile(req, res, realTarget, { extraHeaders: UI_SECURITY_HEADERS });
 }
 
 export function createRequestHandler({ hubDir, webDir = DEFAULT_WEB_DIR, version = VERSION } = {}) {

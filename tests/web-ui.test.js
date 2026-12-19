@@ -525,6 +525,7 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="archive-summary"/);
   assert.match(html, /id="archive-refresh"/);
   assert.match(html, /id="archive-notice"/);
+  assert.match(html, /id="archive-warnings"/);
   assert.match(html, /id="archive-error"/);
   assert.match(html, /id="archive-empty"/);
   assert.match(html, /id="archive-list"/);
@@ -542,6 +543,9 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(html, /id="task-tags"/);
   assert.match(html, /id="task-delete-confirm"/);
   assert.match(html, /id="canvas-stage"/);
+  assert.match(html, /id="canvas-stage"[^>]*role="region"/);
+  assert.doesNotMatch(html, /id="board"[^>]*aria-live/);
+  assert.doesNotMatch(html, /id="archive-list"[^>]*aria-live/);
   assert.match(html, /id="canvas-world"/);
   assert.match(html, /id="canvas-overlay"/);
   assert.match(html, /id="canvas-toolbar"/);
@@ -589,6 +593,8 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(styles, /\.archive-item\s*\{/);
   assert.match(styles, /\.archive-confirm\s*\{/);
   assert.match(styles, /\.archive-row-error\s*\{/);
+  assert.doesNotMatch(styles, /font-size:\s*9px/);
+  assert.doesNotMatch(styles, /placeholder-project/);
   assert.match(styles, /@media \(max-width: 860px\)/);
   assert.doesNotMatch(styles, /@import\s+(?:url\()?\s*["']?https?:/i);
   assert.doesNotMatch(styles, /url\(\s*["']?https?:/i);
@@ -682,7 +688,11 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.equal(canvas.status, 200);
   assert.match(canvas.headers.get('content-type'), /javascript/);
   const canvasSource = await canvas.text();
-  assert.match(canvasSource, /export const FRAME_PRESETS/);
+  assert.match(canvasSource, /from '\.\/frame-presets\.js'/);
+  const framePresets = await fetch(`${url}/frame-presets.js`);
+  assert.equal(framePresets.status, 200);
+  const framePresetsSource = await framePresets.text();
+  assert.match(framePresetsSource, /export const FRAME_PRESETS/);
   assert.match(canvasSource, /export function resolveLayout/);
   assert.match(canvasSource, /export function fitBounds/);
   assert.match(canvasSource, /addEventListener\('wheel'/);
@@ -704,4 +714,6 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(canvasSource, /handleResetLayout/);
   assert.match(canvasSource, /SAVE_DEBOUNCE_MS/);
   assert.match(canvasSource, /onSaveCanvas/);
+  assert.match(canvasSource, /keepalive:\s*true/);
+  assert.match(apiSource, /keepalive/);
 });

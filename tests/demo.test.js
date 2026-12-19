@@ -51,6 +51,7 @@ test('SKILL.md frontmatter and workflow satisfy the manual-only skill contract',
     assert.match(skill, check, `SKILL.md should document ${check}`);
   }
   assert.match(skill, /Never auto-invoke this skill without an explicit `@taskvas`/i);
+  assert.doesNotMatch(skill, /taskvas restore[^\n]*--force/);
   assert.match(skill, /Never create Taskvas data files in the user's project repository/i);
   assert.match(skill, /Never hand-edit `tasks\/\*\.json`, `links\.json`, or `canvas\.json`/i);
 });
@@ -74,6 +75,7 @@ test('demo hub is valid, portable, and lists four tasks with two complete protot
   assert.equal(report.ok, true, JSON.stringify(report.issues));
   assert.deepEqual(report.issues, []);
   assert.equal(fs.existsSync(path.join(DEMO_HUB, 'links.json')), false);
+  assert.equal(fs.existsSync(path.join(DEMO_HUB, 'server.json')), false);
 
   const projects = listProjects(DEMO_HUB);
   assert.equal(projects.length, 1);

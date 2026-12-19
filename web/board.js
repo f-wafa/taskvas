@@ -1,3 +1,5 @@
+import { FRAME_COUNT } from './frame-presets.js';
+
 export const STATUS_COLUMNS = [
   { id: 'todo', label: 'Todo' },
   { id: 'doing', label: 'Doing' },
@@ -41,7 +43,7 @@ export function frameVariant(prototype) {
   return hash % 4;
 }
 
-export function buildFrameSlots(prototypes = [], max = 3) {
+export function buildFrameSlots(prototypes = [], max = FRAME_COUNT) {
   const list = (Array.isArray(prototypes) ? prototypes : []).filter(Boolean);
   const slots = [];
   for (let index = 0; index < max; index += 1) {

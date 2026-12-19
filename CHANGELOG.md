@@ -4,6 +4,38 @@ All notable changes to Taskvas are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- Write APIs now require `Content-Type: application/json` (415 otherwise), reject foreign
+  `Origin` headers and non-local or mismatched `Host` headers (403), and serve every prototype
+  file including SVGs with a CSP `sandbox`.
+- The web UI and all static assets are served with a restrictive Content-Security-Policy.
+
+### Fixed
+
+- Archiving and restoring now preserves `canvas.json` and re-links recorded project folders that
+  still exist; archive manifests record those link paths.
+- Task IDs use a persisted monotonic counter (`tasks/.next-id`) so deleted IDs are never reused,
+  even when leftover prototype folders remain.
+- Canvas pending saves flush with `keepalive` on `pagehide` (including in-flight saves), switching
+  projects flushes the previous project's save, and normal project reloads keep zoom/pan and
+  iframes instead of resetting the view.
+- `GET /api/archives` returns corrupt-archive warnings and the Archive view shows them in a
+  non-blocking banner.
+- `taskvas doctor --strict` exits 1 when issues are found; default `doctor` still exits 0.
+- API errors carry structured HTTP statuses instead of message-regex heuristics; corrupt task
+  JSON on PATCH now returns 500 rather than 400.
+- `--project` works as a global option before or after the command for task commands, and string
+  flags reject a following `--flag` as their value.
+- Tags normalize a leading `#` consistently across the CLI, server, and UI.
+- Restored projects report hub snapshot failures in the Archive UI, and the UI accessibility,
+  contrast, font sizes, frame labels/counts, and archive download lookup were corrected.
+- Removed tracked `examples/demo/server.json`, ignored it, and updated demo instructions to copy
+  the demo hub before running it; npm package `files` now includes `examples`, `DESIGN.md`, and
+  `PRODUCT.md`; `skill install antigravity` covers both IDE and CLI skill paths.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

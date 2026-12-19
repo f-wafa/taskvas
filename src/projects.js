@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { badRequest, notFound } from './errors.js';
 import {
   SLUG_PATTERN,
   ensureHub,
@@ -53,7 +54,7 @@ export function readProject(hubDir, slug) {
     text = fs.readFileSync(file, 'utf8');
   } catch (error) {
     if (error.code === 'ENOENT') {
-      throw new Error(`Project "${slug}" not found in hub ${hubDir}`);
+      throw notFound(`Project "${slug}" not found in hub ${hubDir}`);
     }
     throw error;
   }

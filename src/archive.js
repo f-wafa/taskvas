@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { badRequest, conflict, httpError, notFound } from './errors.js';
 import {
   ensureHub,
   isInside,
+  pathKey,
   readLinks,
   removePath,
   validateSlug,
@@ -47,6 +49,8 @@ export function collectProjectFiles(projectDir) {
   const files = [];
   const projectFile = path.join(projectDir, 'project.md');
   if (fs.existsSync(projectFile)) files.push('project.md');
+  const canvasFile = path.join(projectDir, 'canvas.json');
+  if (fs.existsSync(canvasFile)) files.push('canvas.json');
   walkFiles(path.join(projectDir, 'tasks'), 'tasks', files);
   walkFiles(path.join(projectDir, 'prototypes'), 'prototypes', files);
   return files.sort((a, b) => a.localeCompare(b));
@@ -73,45 +77,57 @@ function countFromFiles(projectDir, files) {
 
 export function validateManifest(value, source = 'archive.json') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${source}: manifest must be an object.`);
+    throw badRequest(`${source}: manifest must be an object.`);
   }
   if (value.format !== ARCHIVE_FORMAT) {
-    throw new Error(`${source}: unsupported format ${JSON.stringify(value.format)}.`);
+    throw badRequest(`${source}: unsupported format ${JSON.stringify(value.format)}.`);
   }
   try {
     validateSlug(value.slug);
   } catch {
-    throw new Error(`${source}: invalid slug ${JSON.stringify(value.slug)}.`);
+    throw badRequest(`${source}: invalid slug ${JSON.stringify(value.slug)}.`);
   }
   if (typeof value.name !== 'string' || !value.name.trim()) {
-    throw new Error(`${source}: missing project name.`);
+    throw badRequest(`${source}: missing project name.`);
   }
   if (typeof value.archivedAt !== 'string' || Number.isNaN(Date.parse(value.archivedAt))) {
-    throw new Error(`${source}: "archivedAt" must be an ISO date string.`);
+    throw badRequest(`${source}: "archivedAt" must be an ISO date string.`);
   }
-  if (typeof value.note !== 'string') throw new Error(`${source}: "note" must be a string.`);
+  if (typeof value.note !== 'string') throw badRequest(`${source}: "note" must be a string.`);
   if (!value.counts || typeof value.counts !== 'object' || Array.isArray(value.counts)) {
-    throw new Error(`${source}: "counts" must be an object.`);
+    throw badRequest(`${source}: "counts" must be an object.`);
   }
   for (const key of ['tasks', 'done', 'prototypes']) {
     const count = value.counts[key];
     if (!Number.isInteger(count) || count < 0) {
-      throw new Error(`${source}: counts.${key} must be a non-negative integer.`);
+      throw badRequest(`${source}: counts.${key} must be a non-negative integer.`);
     }
   }
   if (!Array.isArray(value.files) || value.files.length === 0) {
-    throw new Error(`${source}: "files" must be a non-empty array.`);
+    throw badRequest(`${source}: "files" must be a non-empty array.`);
   }
   const files = [];
   const seen = new Set();
   for (const raw of value.files) {
     const file = safeRelativePath(raw);
-    if (!file) throw new Error(`${source}: unsafe file path ${JSON.stringify(raw)}.`);
-    if (seen.has(file)) throw new Error(`${source}: duplicate file ${JSON.stringify(file)}.`);
+    if (!file) throw badRequest(`${source}: unsafe file path ${JSON.stringify(raw)}.`);
+    if (seen.has(file)) throw badRequest(`${source}: duplicate file ${JSON.stringify(file)}.`);
     seen.add(file);
     files.push(file);
   }
-  if (!seen.has('project.md')) throw new Error(`${source}: manifest is missing project.md.`);
+  if (!seen.has('project.md')) throw badRequest(`${source}: manifest is missing project.md.`);
+  const links = [];
+  if (value.links !== undefined) {
+    if (!Array.isArray(value.links)) {
+      throw badRequest(`${source}: "links" must be an array of directory paths.`);
+    }
+    for (const raw of value.links) {
+      if (typeof raw !== 'string' || !raw.trim()) {
+        throw badRequest(`${source}: link paths must be non-empty strings.`);
+      }
+      if (!links.includes(raw)) links.push(raw);
+    }
+  }
   return {
     format: ARCHIVE_FORMAT,
     slug: value.slug,
@@ -124,6 +140,7 @@ export function validateManifest(value, source = 'archive.json') {
       prototypes: value.counts.prototypes,
     },
     files,
+    links,
   };
 }
 
@@ -132,26 +149,26 @@ export function parseArchiveBuffer(buffer, source = 'archive zip') {
   try {
     entries = unzipSync(new Uint8Array(buffer));
   } catch (error) {
-    throw new Error(`Invalid zip (${source}): ${error.message}`);
+    throw badRequest(`Invalid zip (${source}): ${error.message}`);
   }
   const names = Object.keys(entries);
   for (const name of names) {
     if (name.endsWith('/')) continue;
     if (!safeRelativePath(name)) {
-      throw new Error(`Unsafe path in zip (${source}): ${JSON.stringify(name)}.`);
+      throw badRequest(`Unsafe path in zip (${source}): ${JSON.stringify(name)}.`);
     }
   }
-  if (!entries['archive.json']) throw new Error(`Missing archive.json in ${source}.`);
+  if (!entries['archive.json']) throw badRequest(`Missing archive.json in ${source}.`);
   let raw;
   try {
     raw = JSON.parse(strFromU8(entries['archive.json']));
   } catch (error) {
-    throw new Error(`Invalid archive.json in ${source}: ${error.message}`);
+    throw badRequest(`Invalid archive.json in ${source}: ${error.message}`);
   }
   const manifest = validateManifest(raw, `archive.json (${source})`);
   for (const file of manifest.files) {
     if (!entries[file]) {
-      throw new Error(`Archive ${source} is missing file from manifest: ${file}`);
+      throw badRequest(`Archive ${source} is missing file from manifest: ${file}`);
     }
   }
   return { manifest, entries };
@@ -162,13 +179,9 @@ export function verifyArchiveFile(zipPath) {
   try {
     buffer = fs.readFileSync(zipPath);
   } catch (error) {
-    throw new Error(`Cannot read archive ${zipPath}: ${error.message}`);
+    throw notFound(`Cannot read archive ${zipPath}: ${error.message}`);
   }
   return parseArchiveBuffer(buffer, path.basename(zipPath)).manifest;
-}
-
-export function readArchiveManifest(zipPath) {
-  return verifyArchiveFile(zipPath);
 }
 
 function localDateParts(now) {
@@ -199,8 +212,13 @@ export function archiveProject(
 ) {
   ensureHub(hubDir);
   const project = readProject(hubDir, slug);
+  const links = readLinks(hubDir);
+  const linkedPaths = Object.entries(links)
+    .filter(([, linkedSlug]) => linkedSlug === slug)
+    .map(([linkedPath]) => linkedPath)
+    .sort();
   const files = collectProjectFiles(project.dir);
-  if (!files.includes('project.md')) throw new Error(`Project "${slug}" has no project.md.`);
+  if (!files.includes('project.md')) throw badRequest(`Project "${slug}" has no project.md.`);
   const counts = countFromFiles(project.dir, files);
   const manifest = validateManifest({
     format: ARCHIVE_FORMAT,
@@ -210,6 +228,7 @@ export function archiveProject(
     note: String(note ?? ''),
     counts,
     files,
+    links: linkedPaths,
   });
   const snapshotResult = snapshot(hubDir, `pre-archive ${slug}`, { now });
 
@@ -255,7 +274,6 @@ export function archiveProject(
         'Close any program using it and remove it manually, or run archive again.'
     );
   }
-  const links = readLinks(hubDir);
   let changed = false;
   for (const [linkedPath, linkedSlug] of Object.entries(links)) {
     if (linkedSlug === slug) {
@@ -306,7 +324,7 @@ export function listArchives(hubDir) {
 
 export function resolveArchiveTarget(hubDir, target) {
   if (typeof target !== 'string' || !target.trim()) {
-    throw new Error('Archive target is required (a project slug or a .zip path).');
+    throw badRequest('Archive target is required (a project slug or a .zip path).');
   }
   const looksLikeZip = target.toLowerCase().endsWith('.zip');
   const direct = path.resolve(target);
@@ -322,8 +340,8 @@ export function resolveArchiveTarget(hubDir, target) {
   try {
     validateSlug(target);
   } catch {
-    if (looksLikeZip) throw new Error(`Archive file not found: ${target}`);
-    throw new Error(`Invalid archive target ${JSON.stringify(target)}.`);
+    if (looksLikeZip) throw notFound(`Archive file not found: ${target}`);
+    throw badRequest(`Invalid archive target ${JSON.stringify(target)}.`);
   }
   const { archives, warnings } = listArchives(hubDir);
   const matches = archives
@@ -335,9 +353,9 @@ export function resolveArchiveTarget(hubDir, target) {
   if (matches.length === 0) {
     const corrupt = warnings.filter((warning) => path.basename(warning.file).startsWith(`${target}.zip`) || path.basename(warning.file).startsWith(`${target}-`));
     if (corrupt.length > 0) {
-      throw new Error(`Archive for "${target}" is corrupt: ${corrupt[0].message}`);
+      throw badRequest(`Archive for "${target}" is corrupt: ${corrupt[0].message}`);
     }
-    throw new Error(`No archive found for project "${target}".`);
+    throw notFound(`No archive found for project "${target}".`);
   }
   return { path: matches[0].path, file: matches[0].file };
 }
@@ -355,15 +373,14 @@ export function restoreArchive(
 
   if (fs.existsSync(targetDir)) {
     if (force) {
-      throw new Error(
+      throw conflict(
         `Cannot restore with --force yet: project "${slug}" is active. Archive or remove it first.`
       );
     }
-    const error = new Error(
-      `Project "${slug}" already exists in the hub. Archive or remove it before restoring.`
+    throw conflict(
+      `Project "${slug}" already exists in the hub. Archive or remove it before restoring.`,
+      'PROJECT_EXISTS'
     );
-    error.code = 'PROJECT_EXISTS';
-    throw error;
   }
 
   const snapshotResult = snapshot(hubDir, `pre-restore ${slug}`, { now });
@@ -371,12 +388,14 @@ export function restoreArchive(
   try {
     for (const file of manifest.files) {
       const dest = path.resolve(staging, ...file.split('/'));
-      if (!isInside(staging, dest)) throw new Error(`Unsafe path in archive: ${file}`);
+      if (!isInside(staging, dest)) throw badRequest(`Unsafe path in archive: ${file}`);
       writeFileAtomic(dest, Buffer.from(entries[file]));
     }
     for (const file of manifest.files) {
       const dest = path.join(staging, ...file.split('/'));
-      if (!fs.existsSync(dest)) throw new Error(`Restore verification failed: missing ${file}`);
+      if (!fs.existsSync(dest)) {
+        throw httpError(500, `Restore verification failed: missing ${file}`);
+      }
     }
     fs.mkdirSync(path.dirname(targetDir), { recursive: true });
     fs.renameSync(staging, targetDir);
@@ -385,11 +404,37 @@ export function restoreArchive(
     throw error;
   }
 
+  const restoredLinks = [];
+  try {
+    const links = readLinks(hubDir);
+    let changed = false;
+    for (const linkedPath of manifest.links || []) {
+      let stat;
+      try {
+        stat = fs.statSync(linkedPath);
+      } catch {
+        continue;
+      }
+      if (!stat.isDirectory()) continue;
+      const key = pathKey(linkedPath);
+      const existingKey = Object.keys(links).find((existing) => pathKey(existing) === key);
+      if (existingKey !== undefined && links[existingKey] !== slug) continue;
+      if (existingKey !== undefined && links[existingKey] === slug) continue;
+      links[linkedPath] = slug;
+      restoredLinks.push(linkedPath);
+      changed = true;
+    }
+    if (changed) writeLinks(hubDir, links);
+  } catch {
+    // Restoring a project must not fail because links.json is unreadable.
+  }
+
   return {
     slug,
     dir: targetDir,
     archive: resolved.file,
     manifest,
+    links: restoredLinks,
     snapshot: snapshotResult,
   };
 }

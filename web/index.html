@@ -79,7 +79,7 @@
           <div id="warnings" class="warnings" role="status" hidden></div>
           <div id="project-header" class="project-header" hidden></div>
           <div id="board-empty" class="empty-state" hidden></div>
-          <div id="board" class="board-host" aria-live="polite"></div>
+          <div id="board" class="board-host"></div>
         </section>
 
         <section
@@ -130,6 +130,7 @@
             <div
               class="canvas-stage"
               id="canvas-stage"
+              role="region"
               tabindex="0"
               aria-label="Prototype canvas"
             >
@@ -171,9 +172,10 @@
             </div>
           </div>
           <div id="archive-notice" class="archive-notice" role="status" aria-live="polite" hidden></div>
+          <div id="archive-warnings" class="warnings archive-warnings" role="status" hidden></div>
           <div id="archive-error" class="error-banner" role="alert" hidden></div>
           <div id="archive-empty" class="empty-state" hidden></div>
-          <div id="archive-list" class="archive-list" aria-live="polite"></div>
+          <div id="archive-list" class="archive-list"></div>
         </section>
       </main>
     </div>

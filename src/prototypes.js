@@ -1,25 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { FRAME_NAMES } from '../web/frame-presets.js';
+import { badRequest } from './errors.js';
 import { readJson } from './hub.js';
 import { projectDir } from './projects.js';
 import { TASK_ID_PATTERN } from './tasks.js';
 
 export const CANVAS_VERSION = 1;
-export const FRAME_PRESETS = ['desktop', 'tablet', 'mobile'];
+export const FRAME_PRESETS = FRAME_NAMES;
 
 export function prototypesDir(hubDir, slug) {
   return path.join(projectDir(hubDir, slug), 'prototypes');
 }
 
 export function prototypeDir(hubDir, slug, prototypeId) {
-  if (typeof prototypeId !== 'string') throw new Error('Invalid prototype id.');
+  if (typeof prototypeId !== 'string') throw badRequest('Invalid prototype id.');
   const parts = prototypeId.split('/');
   if (parts.length !== 2 || !TASK_ID_PATTERN.test(parts[0]) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(parts[1])) {
-    throw new Error(`Invalid prototype id ${JSON.stringify(prototypeId)}.`);
+    throw badRequest(`Invalid prototype id ${JSON.stringify(prototypeId)}.`);
   }
   const dir = path.resolve(prototypesDir(hubDir, slug), parts[0], parts[1]);
   const root = path.resolve(prototypesDir(hubDir, slug));
-  if (!dir.startsWith(root + path.sep)) throw new Error(`Invalid prototype id ${JSON.stringify(prototypeId)}.`);
+  if (!dir.startsWith(root + path.sep)) throw badRequest(`Invalid prototype id ${JSON.stringify(prototypeId)}.`);
   return dir;
 }
 
@@ -82,7 +84,7 @@ export function defaultCanvas() {
 
 function assertPlainObject(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${label} must be an object.`);
+    throw badRequest(`${label} must be an object.`);
   }
 }
 
@@ -90,45 +92,45 @@ export function validateCanvas(value, source = 'canvas.json') {
   assertPlainObject(value, source);
   for (const key of Object.keys(value)) {
     if (key !== 'version' && key !== 'prototypes') {
-      throw new Error(`${source}: unknown field "${key}".`);
+      throw badRequest(`${source}: unknown field "${key}".`);
     }
   }
   if (value.version !== CANVAS_VERSION) {
-    throw new Error(`${source}: unsupported version ${JSON.stringify(value.version)}.`);
+    throw badRequest(`${source}: unsupported version ${JSON.stringify(value.version)}.`);
   }
   assertPlainObject(value.prototypes, `${source}: "prototypes"`);
   const cleanPrototypes = {};
   for (const [prototypeId, entry] of Object.entries(value.prototypes)) {
     if (!prototypeId || prototypeId.length > 200) {
-      throw new Error(`${source}: invalid prototype id ${JSON.stringify(prototypeId)}.`);
+      throw badRequest(`${source}: invalid prototype id ${JSON.stringify(prototypeId)}.`);
     }
     const parts = prototypeId.split('/');
     if (parts.length !== 2 || !TASK_ID_PATTERN.test(parts[0]) || !parts[1]) {
-      throw new Error(`${source}: invalid prototype id ${JSON.stringify(prototypeId)}.`);
+      throw badRequest(`${source}: invalid prototype id ${JSON.stringify(prototypeId)}.`);
     }
     assertPlainObject(entry, `${source}: prototypes["${prototypeId}"]`);
     for (const key of Object.keys(entry)) {
       if (key !== 'frames') {
-        throw new Error(`${source}: prototypes["${prototypeId}"]: unknown field "${key}".`);
+        throw badRequest(`${source}: prototypes["${prototypeId}"]: unknown field "${key}".`);
       }
     }
     assertPlainObject(entry.frames, `${source}: prototypes["${prototypeId}"].frames`);
     const frames = {};
     for (const [frameName, position] of Object.entries(entry.frames)) {
       if (!FRAME_PRESETS.includes(frameName)) {
-        throw new Error(`${source}: unknown frame "${frameName}" for prototype "${prototypeId}".`);
+        throw badRequest(`${source}: unknown frame "${frameName}" for prototype "${prototypeId}".`);
       }
       assertPlainObject(position, `${source}: frame "${frameName}"`);
       for (const key of Object.keys(position)) {
         if (key !== 'x' && key !== 'y') {
-          throw new Error(`${source}: frame "${frameName}": unknown field "${key}".`);
+          throw badRequest(`${source}: frame "${frameName}": unknown field "${key}".`);
         }
       }
       if (typeof position.x !== 'number' || !Number.isFinite(position.x)) {
-        throw new Error(`${source}: frame "${frameName}".x must be a finite number.`);
+        throw badRequest(`${source}: frame "${frameName}".x must be a finite number.`);
       }
       if (typeof position.y !== 'number' || !Number.isFinite(position.y)) {
-        throw new Error(`${source}: frame "${frameName}".y must be a finite number.`);
+        throw badRequest(`${source}: frame "${frameName}".y must be a finite number.`);
       }
       frames[frameName] = { x: position.x, y: position.y };
     }

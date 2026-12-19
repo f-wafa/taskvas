@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { badRequest } from './errors.js';
 
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -15,23 +16,10 @@ export function resolveHubDir({ hub, env = process.env } = {}) {
 
 export function validateSlug(slug) {
   if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) {
-    throw new Error(
+    throw badRequest(
       `Invalid slug ${JSON.stringify(slug)}: use lowercase letters, digits and dashes (max 63 chars).`
     );
   }
-  return slug;
-}
-
-export function slugify(name) {
-  const slug = String(name)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 63)
-    .replace(/-+$/g, '');
-  if (!slug) throw new Error(`Cannot derive a slug from ${JSON.stringify(name)}.`);
   return slug;
 }
 

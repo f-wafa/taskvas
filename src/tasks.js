@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { removePath, writeJsonAtomic } from './hub.js';
+import { badRequest, notFound } from './errors.js';
+import { removePath, writeFileAtomic, writeJsonAtomic } from './hub.js';
 import { projectDir, readProject } from './projects.js';
 
 export const STATUSES = ['todo', 'doing', 'done', 'blocked'];
@@ -20,50 +21,50 @@ export function tasksDir(hubDir, slug) {
 
 export function taskFilePath(hubDir, slug, id) {
   if (typeof id !== 'string' || !TASK_ID_PATTERN.test(id)) {
-    throw new Error(`Invalid task id ${JSON.stringify(id)} (expected e.g. T-0001).`);
+    throw badRequest(`Invalid task id ${JSON.stringify(id)} (expected e.g. T-0001).`);
   }
   return path.join(tasksDir(hubDir, slug), `${id}.json`);
 }
 
 export function cleanTitle(value) {
-  if (typeof value !== 'string') throw new Error('title must be a string.');
+  if (typeof value !== 'string') throw badRequest('title must be a string.');
   const title = value.replace(/[\r\n]+/g, ' ').trim();
-  if (!title) throw new Error('title cannot be empty.');
-  if (title.length > MAX_TITLE) throw new Error(`title is too long (max ${MAX_TITLE} characters).`);
+  if (!title) throw badRequest('title cannot be empty.');
+  if (title.length > MAX_TITLE) throw badRequest(`title is too long (max ${MAX_TITLE} characters).`);
   return title;
 }
 
 export function cleanDescription(value) {
-  if (typeof value !== 'string') throw new Error('description must be a string.');
+  if (typeof value !== 'string') throw badRequest('description must be a string.');
   const description = value.replace(/\r\n/g, '\n').trim();
   if (description.length > MAX_DESCRIPTION) {
-    throw new Error(`description is too long (max ${MAX_DESCRIPTION} characters).`);
+    throw badRequest(`description is too long (max ${MAX_DESCRIPTION} characters).`);
   }
   return description;
 }
 
 export function validateStatus(value) {
   if (!STATUSES.includes(value)) {
-    throw new Error(`Invalid status ${JSON.stringify(value)}. Use one of: ${STATUSES.join(', ')}.`);
+    throw badRequest(`Invalid status ${JSON.stringify(value)}. Use one of: ${STATUSES.join(', ')}.`);
   }
   return value;
 }
 
 export function validatePriority(value) {
   if (!PRIORITIES.includes(value)) {
-    throw new Error(`Invalid priority ${JSON.stringify(value)}. Use one of: ${PRIORITIES.join(', ')}.`);
+    throw badRequest(`Invalid priority ${JSON.stringify(value)}. Use one of: ${PRIORITIES.join(', ')}.`);
   }
   return value;
 }
 
 export function cleanTags(value) {
-  if (!Array.isArray(value)) throw new Error('tags must be an array of strings.');
+  if (!Array.isArray(value)) throw badRequest('tags must be an array of strings.');
   const tags = [];
   for (const raw of value) {
-    if (typeof raw !== 'string') throw new Error('tags must be strings.');
-    const tag = raw.trim().toLowerCase();
-    if (!tag) throw new Error('tags cannot be empty.');
-    if (tag.length > MAX_TAG) throw new Error(`tag "${tag.slice(0, 12)}..." is too long (max ${MAX_TAG} characters).`);
+    if (typeof raw !== 'string') throw badRequest('tags must be strings.');
+    const tag = raw.trim().toLowerCase().replace(/^#+/, '').trim();
+    if (!tag) throw badRequest('tags cannot be empty.');
+    if (tag.length > MAX_TAG) throw badRequest(`tag "${tag.slice(0, 12)}..." is too long (max ${MAX_TAG} characters).`);
     if (!tags.includes(tag)) tags.push(tag);
   }
   return tags;
@@ -71,7 +72,7 @@ export function cleanTags(value) {
 
 function assertPlainObject(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${label} must be an object.`);
+    throw badRequest(`${label} must be an object.`);
   }
 }
 
@@ -79,7 +80,7 @@ function assertKnownKeys(value, allowed, label) {
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) {
       const hint = key === 'id' || key === 'createdAt' || key === 'updatedAt' ? ' (managed by taskvas)' : '';
-      throw new Error(`${label}: unknown field "${key}"${hint}.`);
+      throw badRequest(`${label}: unknown field "${key}"${hint}.`);
     }
   }
 }
@@ -88,14 +89,14 @@ export function validateTask(value, source = 'task') {
   assertPlainObject(value, source);
   assertKnownKeys(value, TASK_FIELDS, source);
   for (const field of TASK_FIELDS) {
-    if (!(field in value)) throw new Error(`${source}: missing field "${field}".`);
+    if (!(field in value)) throw badRequest(`${source}: missing field "${field}".`);
   }
   if (typeof value.id !== 'string' || !TASK_ID_PATTERN.test(value.id)) {
-    throw new Error(`${source}: invalid id ${JSON.stringify(value.id)}.`);
+    throw badRequest(`${source}: invalid id ${JSON.stringify(value.id)}.`);
   }
   for (const field of ['createdAt', 'updatedAt']) {
     if (typeof value[field] !== 'string' || Number.isNaN(Date.parse(value[field]))) {
-      throw new Error(`${source}: "${field}" must be an ISO date string.`);
+      throw badRequest(`${source}: "${field}" must be an ISO date string.`);
     }
   }
   try {
@@ -110,7 +111,9 @@ export function validateTask(value, source = 'task') {
       updatedAt: value.updatedAt,
     };
   } catch (error) {
-    throw new Error(`${source}: ${error.message}`);
+    const wrapped = badRequest(`${source}: ${error.message}`);
+    if (Number.isInteger(error.status)) wrapped.status = error.status;
+    throw wrapped;
   }
 }
 
@@ -119,20 +122,68 @@ function readTaskFile(file, expectedId, missingMessage = `Task ${expectedId} not
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error(missingMessage);
+    if (error.code === 'ENOENT') throw notFound(missingMessage);
     throw error;
   }
   let data;
   try {
     data = JSON.parse(text);
   } catch (error) {
-    throw new Error(`Invalid JSON: ${error.message}.`);
+    const corrupt = new Error(`Invalid JSON: ${error.message}.`);
+    corrupt.status = 500;
+    throw corrupt;
   }
-  const task = validateTask(data, expectedId);
+  let task;
+  try {
+    task = validateTask(data, expectedId);
+  } catch (error) {
+    error.status = 500;
+    throw error;
+  }
   if (task.id !== expectedId) {
-    throw new Error(`id "${task.id}" does not match the file name.`);
+    const mismatch = new Error(`id "${task.id}" does not match the file name.`);
+    mismatch.status = 500;
+    throw mismatch;
   }
   return task;
+}
+
+function taskCounterFile(hubDir, slug) {
+  return path.join(tasksDir(hubDir, slug), '.next-id');
+}
+
+function readTaskCounter(hubDir, slug) {
+  let text;
+  try {
+    text = fs.readFileSync(taskCounterFile(hubDir, slug), 'utf8').trim();
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0;
+    throw error;
+  }
+  if (!/^\d+$/.test(text)) return 0;
+  return Number(text);
+}
+
+function maxPrototypeTaskNumber(hubDir, slug) {
+  const root = path.join(projectDir(hubDir, slug), 'prototypes');
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0;
+    throw error;
+  }
+  let max = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const match = /^T-(\d+)$/.exec(entry.name);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return max;
+}
+
+function writeTaskCounter(hubDir, slug, nextNumber) {
+  writeFileAtomic(taskCounterFile(hubDir, slug), `${nextNumber}\n`);
 }
 
 export function nextTaskId(hubDir, slug) {
@@ -143,11 +194,12 @@ export function nextTaskId(hubDir, slug) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  let max = 0;
+  let max = Math.max(0, readTaskCounter(hubDir, slug) - 1);
   for (const name of entries) {
     const match = /^T-(\d{4,})\.json$/.exec(name);
     if (match) max = Math.max(max, Number(match[1]));
   }
+  max = Math.max(max, maxPrototypeTaskNumber(hubDir, slug));
   return `T-${String(max + 1).padStart(4, '0')}`;
 }
 
@@ -194,7 +246,7 @@ export function addTask(hubDir, slug, input = {}, { now = new Date() } = {}) {
   readProject(hubDir, slug);
   assertPlainObject(input, 'task input');
   assertKnownKeys(input, ADDABLE_FIELDS, 'task input');
-  if (input.title === undefined) throw new Error('title is required.');
+  if (input.title === undefined) throw badRequest('title is required.');
 
   const id = nextTaskId(hubDir, slug);
   const timestamp = now.toISOString();
@@ -208,6 +260,8 @@ export function addTask(hubDir, slug, input = {}, { now = new Date() } = {}) {
     createdAt: timestamp,
     updatedAt: timestamp,
   });
+  const nextNumber = Number(id.slice(2)) + 1;
+  writeTaskCounter(hubDir, slug, nextNumber);
   writeJsonAtomic(taskFilePath(hubDir, slug, id), task);
   return task;
 }
@@ -216,7 +270,7 @@ export function updateTask(hubDir, slug, id, patch = {}, { now = new Date() } = 
   assertPlainObject(patch, 'task patch');
   assertKnownKeys(patch, EDITABLE_FIELDS, 'task patch');
   const fields = Object.keys(patch);
-  if (fields.length === 0) throw new Error('No fields to update.');
+  if (fields.length === 0) throw badRequest('No fields to update.');
 
   const current = getTask(hubDir, slug, id);
   const next = { ...current };

@@ -282,7 +282,7 @@ code {
 
 .picker-label {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -338,7 +338,7 @@ code {
   background: none;
   color: var(--dim);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -368,7 +368,7 @@ code {
   background: rgba(10, 10, 11, 0.72);
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
@@ -601,7 +601,7 @@ a.btn {
   gap: 8px;
   color: #f0cfc9;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -616,7 +616,7 @@ a.btn {
   border-radius: var(--radius-sm);
   color: var(--blocked);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -717,7 +717,7 @@ a.btn {
   border-radius: var(--radius-sm);
   color: var(--dim);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -735,7 +735,7 @@ a.btn {
   margin: 0 0 var(--space-3);
   color: var(--safelight);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -776,7 +776,7 @@ a.btn {
   background: rgba(14, 14, 16, 0.72);
   color: var(--dim);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-align: center;
@@ -830,7 +830,7 @@ a.btn {
   margin: 0;
   color: var(--muted-foreground);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.12em;
   line-height: 1.3;
@@ -870,7 +870,7 @@ a.btn {
   background: rgba(10, 10, 11, 0.4);
   color: var(--bone);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -890,7 +890,7 @@ a.btn {
   border-radius: var(--radius-lg);
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
   letter-spacing: 0.04em;
   text-align: center;
@@ -1008,7 +1008,7 @@ a.btn {
   z-index: 1;
   color: var(--safelight);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   line-height: 1;
@@ -1030,7 +1030,7 @@ a.btn {
   background: #1a1a1e;
   color: var(--bone);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.2;
 }
 
@@ -1142,7 +1142,7 @@ a.btn {
   padding: 0 8px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.06em;
@@ -1209,7 +1209,7 @@ a.btn {
   background: rgba(10, 10, 11, 0.35);
   color: var(--dim);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   line-height: 1;
 }
@@ -1218,7 +1218,7 @@ a.btn {
   margin-left: auto;
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -1239,44 +1239,9 @@ a.btn {
 .task-id {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
-}
-
-/* ── Placeholder ────────────────────────────────────────────────────────── */
-
-.placeholder {
-  max-width: 760px;
-  margin: 28px var(--page-pad) 0;
-  padding: var(--space-8);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: rgba(14, 14, 16, 0.72);
-}
-
-.placeholder h2 {
-  margin: 0 0 8px;
-  font-family: var(--font-display);
-  font-size: var(--type-h2-size);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-.placeholder p {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--dim);
-  font-size: 14px;
-}
-
-.placeholder-project {
-  margin-top: 16px !important;
-  color: var(--faint) !important;
-  font-family: var(--font-mono);
-  font-size: 11px !important;
-  letter-spacing: 0.05em;
 }
 
 /* ── Archive ────────────────────────────────────────────────────────────── */
@@ -1285,7 +1250,7 @@ a.btn {
   margin: 12px 0 0;
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1305,6 +1270,11 @@ a.btn {
   color: #dbe6d9;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.archive-notice-warning {
+  color: var(--safelight);
+  font-weight: 500;
 }
 
 .archive-notice-actions {
@@ -1360,7 +1330,7 @@ a.btn {
   border-radius: var(--radius-sm);
   color: var(--done);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   line-height: 1;
@@ -1375,7 +1345,7 @@ a.btn {
   margin: 8px 0 0;
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.03em;
 }
 
@@ -1415,7 +1385,7 @@ a.btn {
 .archive-meta dt {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1546,7 +1516,7 @@ body.is-canvas .main::before {
 .canvas-meta {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1555,7 +1525,7 @@ body.is-canvas .main::before {
 .canvas-save {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0.05em;
@@ -1584,7 +1554,7 @@ body.is-canvas .main::before {
   background: var(--base-2);
   color: var(--bone);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.04em;
@@ -2037,7 +2007,7 @@ body.is-canvas .main::before {
   background: rgba(10, 10, 11, 0.88);
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   letter-spacing: 0.03em;
   pointer-events: none;
@@ -2153,7 +2123,7 @@ body.dialog-open {
 .field-label {
   color: var(--dim);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   line-height: 1.3;
@@ -2338,10 +2308,6 @@ body.dialog-open {
 
   .project-name {
     font-size: 29px;
-  }
-
-  .placeholder {
-    padding: 24px 20px;
   }
 
   .empty-state {
