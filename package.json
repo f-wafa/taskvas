@@ -34,7 +34,9 @@
   "scripts": {
     "start": "node ./bin/taskvas.js start",
     "test": "node --test",
-    "postinstall": "node bin/postinstall.js"
+    "postinstall": "node bin/postinstall.js",
+    "postpublish": "node scripts/github-release.js",
+    "release:github": "node scripts/github-release.js"
   },
   "keywords": [
     "task",

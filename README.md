@@ -383,6 +383,17 @@ See [`DESIGN.md`](./DESIGN.md) for the visual system and interaction details and
 [`PRODUCT.md`](./PRODUCT.md) for the product brief. Local working notes (`prd.md`) are ignored by
 git.
 
+### Releasing
+
+1. Bump `version` in `package.json` and add a matching `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`.
+2. Commit and push the release commit to `main`.
+3. Run `npm publish`.
+
+The `postpublish` hook creates and pushes the annotated tag `vx.y.z`, then creates the GitHub
+release `Taskvas vx.y.z` from the changelog section. It requires `git` and an authenticated `gh`
+CLI. To retry or backfill a release, run `npm run release:github`; preview the notes with
+`npm run release:github -- --dry-run`.
+
 ## License
 
 [MIT](./LICENSE) © f-wafa
