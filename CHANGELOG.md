@@ -36,6 +36,8 @@ All notable changes to Taskvas are recorded in this file. The format follows
   the demo hub before running it; npm package `files` now includes `examples`, `DESIGN.md`, and
   `PRODUCT.md`; `skill install antigravity` covers both IDE and CLI skill paths.
 
+[0.2.1]: https://github.com/f-wafa/taskvas/releases/tag/v0.2.1
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
