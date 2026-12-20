@@ -6,37 +6,39 @@ All notable changes to Taskvas are recorded in this file. The format follows
 
 ## [0.2.1] - 2026-12-19
 
-### Security
-
-- Write APIs now require `Content-Type: application/json` (415 otherwise), reject foreign
-  `Origin` headers and non-local or mismatched `Host` headers (403), and serve every prototype
-  file including SVGs with a CSP `sandbox`.
-- The web UI and all static assets are served with a restrictive Content-Security-Policy.
-
 ### Fixed
 
-- Archiving and restoring now preserves `canvas.json` and re-links recorded project folders that
-  still exist; archive manifests record those link paths.
-- Task IDs use a persisted monotonic counter (`tasks/.next-id`) so deleted IDs are never reused,
-  even when leftover prototype folders remain.
-- Canvas pending saves flush with `keepalive` on `pagehide` (including in-flight saves), switching
-  projects flushes the previous project's save, and normal project reloads keep zoom/pan and
-  iframes instead of resetting the view.
-- `GET /api/archives` returns corrupt-archive warnings and the Archive view shows them in a
-  non-blocking banner.
-- `taskvas doctor --strict` exits 1 when issues are found; default `doctor` still exits 0.
-- API errors carry structured HTTP statuses instead of message-regex heuristics; corrupt task
-  JSON on PATCH now returns 500 rather than 400.
-- `--project` works as a global option before or after the command for task commands, and string
-  flags reject a following `--flag` as their value.
-- Tags normalize a leading `#` consistently across the CLI, server, and UI.
-- Restored projects report hub snapshot failures in the Archive UI, and the UI accessibility,
-  contrast, font sizes, frame labels/counts, and archive download lookup were corrected.
-- Removed tracked `examples/demo/server.json`, ignored it, and updated demo instructions to copy
-  the demo hub before running it; npm package `files` now includes `examples`, `DESIGN.md`, and
-  `PRODUCT.md`; `skill install antigravity` covers both IDE and CLI skill paths.
+- **Archive integrity** — Archiving and restoring now preserves `canvas.json` and re-links recorded
+  project folders that still exist; archive manifests record those link paths.
+- **Task IDs** — Task IDs use a persisted monotonic counter (`tasks/.next-id`) so deleted IDs are
+  never reused, even when leftover prototype folders remain.
+- **Canvas saves** — Canvas pending saves flush with `keepalive` on `pagehide` (including in-flight
+  saves), switching projects flushes the previous project's save, and normal project reloads keep
+  zoom/pan and iframes instead of resetting the view.
+- **Archive warnings** — `GET /api/archives` returns corrupt-archive warnings and the Archive view
+  shows them in a non-blocking banner.
+- **Doctor** — `taskvas doctor --strict` exits 1 when issues are found; default `doctor` still
+  exits 0.
+- **API errors** — API errors carry structured HTTP statuses instead of message-regex heuristics;
+  corrupt task JSON on PATCH now returns 500 rather than 400.
+- **CLI options** — `--project` works as a global option before or after the command for task
+  commands, and string flags reject a following `--flag` as their value.
+- **Tags** — Tags normalize a leading `#` consistently across the CLI, server, and UI.
+- **UI restore and polish** — Restored projects report hub snapshot failures in the Archive UI,
+  and the UI accessibility, contrast, font sizes, frame labels/counts, and archive download lookup
+  were corrected.
+- **Repository and packaging** — Removed tracked `examples/demo/server.json`, ignored it, and
+  updated demo instructions to copy the demo hub before running it; npm package `files` now
+  includes `examples`, `DESIGN.md`, and `PRODUCT.md`; `skill install antigravity` covers both IDE
+  and CLI skill paths.
 
-[0.2.1]: https://github.com/f-wafa/taskvas/releases/tag/v0.2.1
+### Security
+
+- **Write API protection** — Write APIs now require `Content-Type: application/json` (415
+  otherwise), reject foreign `Origin` headers and non-local or mismatched `Host` headers (403),
+  and serve every prototype file including SVGs with a CSP `sandbox`.
+- **Content Security Policy** — The web UI and all static assets are served with a restrictive
+  Content-Security-Policy.
 
 ## [0.2.0] - 2026-12-18
 
@@ -59,12 +61,10 @@ All notable changes to Taskvas are recorded in this file. The format follows
 
 ### Changed
 
-- `DESIGN.md` was rewritten in the `freedesignmd/v2` structure (frontmatter, usage, palette,
+- **`DESIGN.md`** — rewritten in the `freedesignmd/v2` structure (frontmatter, usage, palette,
   typography, spacing, shape, motion, components, imagery, do/don't, tokens) and documents the
   Darkroom Machined system.
-- `taskvas help` now lists the `skill install` and `skill status` commands.
-
-[0.2.0]: https://github.com/f-wafa/taskvas/releases/tag/v0.2.0
+- **`taskvas help`** — now lists the `skill install` and `skill status` commands.
 
 ## [0.1.0] - 2026-12-17
 
@@ -72,8 +72,8 @@ First public release.
 
 ### Added
 
-- **Local hub** with atomic JSON writes, folder-to-project linking via `links.json`, and
-  best-effort git snapshots of the hub after archive and restore.
+- **Local hub** — atomic JSON writes, folder-to-project linking via `links.json`, and best-effort
+  git snapshots of the hub before archive and restore.
 - **Task CLI** — `taskvas task add|list|update` with status, priority, tags, and strict validation.
 - **Task board UI** — four status columns, task create/edit dialog, two-step delete confirmation,
   keyboard-friendly cards, and prototype frame previews on cards.
@@ -85,10 +85,12 @@ First public release.
 - **Archive and restore** — verified project zips with manifest metadata, an Archive view with
   download and inline two-step restore, conflict protection for active slugs, and `taskvas doctor`
   integrity checks.
-- **Manual-only `@taskvas` agent skill** (`SKILL.md`) and a portable demo hub with four tasks and
+- **Manual-only `@taskvas` agent skill** — `SKILL.md` and a portable demo hub with four tasks and
   two responsive prototypes in `examples/demo`.
-- **Demo hub** — Mira Ceramics sample project with desktop and mobile prototype variants and
+- **Demo hub** — Mira Ceramics sample project with desktop and mobile prototype variants and an
   interactive booking form.
-- MIT license, English README, and metadata for npm and GitHub.
+- **License and metadata** — MIT license, English README, and metadata for npm and GitHub.
 
+[0.2.1]: https://github.com/f-wafa/taskvas/releases/tag/v0.2.1
+[0.2.0]: https://github.com/f-wafa/taskvas/releases/tag/v0.2.0
 [0.1.0]: https://github.com/f-wafa/taskvas/releases/tag/v0.1.0

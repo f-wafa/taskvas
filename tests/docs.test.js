@@ -96,7 +96,7 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
 
 test('gitignore keeps local working notes, hub data, and dependencies out of git', () => {
   const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
-  for (const entry of ['prd.md', 'node_modules/', '.taskvas/', '.impeccable/']) {
+  for (const entry of ['prd.md', 'format.md', 'node_modules/', '.taskvas/', '.impeccable/']) {
     assert.ok(
       ignore.split(/\r?\n/).includes(entry),
       `.gitignore is missing ${entry}`
