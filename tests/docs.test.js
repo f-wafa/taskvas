@@ -77,7 +77,7 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.name, 'taskvas');
-  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.version, '0.2.1');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.author, 'f-wafa');
   assert.deepEqual(pkg.repository, { type: 'git', url: 'git+https://github.com/f-wafa/taskvas.git' });
