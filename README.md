@@ -1,3 +1,5 @@
+![Built with AI assistance](https://img.shields.io/badge/%F0%9F%A4%96-Built%20with%20AI%20assistance-121214?style=flat-square&labelColor=f0a03c)
+
 # Taskvas
 
 **Your AI agent builds the HTML/CSS prototypes. Taskvas gives you the local board and Figma-like canvas to review them live.**
