@@ -66,12 +66,18 @@ All screenshots use the bundled [`examples/demo`](./examples/demo) hub (Mira Cer
   rendered live at real viewport sizes as three frames: Desktop (1440×900), Tablet (768×1024), and
   Mobile (390×844). Pan, zoom, drag frames, nudge with the keyboard, interact with prototypes,
   reload a frame, or open it in a new tab. Positions are saved to `canvas.json` automatically;
-  `Reset position` and `Reset layout` restore the original auto-layout.
+  `Reset position` and `Reset layout` restore the original auto-layout. Turn on **Comment** (`C`)
+  to pin review notes on any frame, reply in threads, and resolve or reopen them for the agent
+  review loop.
+- **Canvas comments** — pinned comments live in `comments.json` inside the hub project with
+  monotonic IDs (`C-0001`, `C-0001-R1`, …). The canvas toolbar shows the open-comment count; a
+  thread panel handles replies, Resolve/Reopen, and inline-confirmed Delete. The CLI exposes the
+  same store to agents via `taskvas comment list|add|reply|resolve|reopen`.
 - **Responsive prototypes** — each prototype is a folder with `index.html` and an optional
   `mobile.html`. The mobile frame uses `mobile.html` when present and falls back to `index.html`.
-- **Archive & restore** — archive a project into a verified zip (including its canvas layout),
-  browse metadata in the Archive view, download or restore it. Restores re-link project folders
-  that still exist and never overwrite an active project with the same slug.
+- **Archive & restore** — archive a project into a verified zip (including its canvas layout and
+  comments), browse metadata in the Archive view, download or restore it. Restores re-link project
+  folders that still exist and never overwrite an active project with the same slug.
 - **Portable hub** — tasks, projects, prototypes, canvas layouts, and archives live in one
   directory (`~/.taskvas` by default or `$TASKVAS_HOME`). Hub snapshots use a local git repository
   on a best-effort basis.
@@ -205,9 +211,17 @@ $env:TASKVAS_HOME = "$HOME\taskvas-hub"
     Escape to leave interaction;
   - the `⋯` menu also offers **Reload frame**, **Open in new tab**, and **Reset position**;
   - **Reset layout** returns every frame to its auto-layout slot and re-fits the view.
+  - **Comment** in the toolbar (or press `C` outside a text field) toggles comment mode. Click a
+    point on a frame to open the composer dialog and save a pin; pins show their display number
+    and remain attached to the frame through zoom, pan, drag, and reset. Click a pin to open the
+    thread panel for the prototype/frame/point: reply, **Resolve**/**Reopen**, or **Delete** with
+    inline confirmation. The toolbar badge counts `open` comments and updates from API responses
+    after every action. Entering **Interact** turns comment mode off and lets
+    clicks reach the prototype; leaving **Interact** restores pin clicks.
   Frame positions are saved with a short debounce (600 ms) to
   `PUT /api/projects/:slug/canvas`; failed saves show a retry action, and pending saves flush when
-  switching projects or closing the page (using a keepalive request on `pagehide`).
+  switching projects or closing the page (using a keepalive request on `pagehide`). Comments are
+  saved immediately through `/api/projects/:slug/comments` (never in `localStorage`).
 - **Archive** — lists archives newest first with name, slug, date, counts, size, path, and note,
   and surfaces corrupt archive files as a non-blocking warning banner. Download the zip, or restore
   with an inline two-step confirmation. Restoring a slug that is still active returns a conflict
@@ -246,10 +260,12 @@ Taskvas ships with a manual-only agent skill in [`SKILL.md`](./SKILL.md).
   3. Writes responsive prototypes to `<hub>/projects/<slug>/prototypes/<taskId>/<prototype>/index.html`
      (plus optional `mobile.html`), with no CDN, external requests, or build step.
   4. Starts the local UI with `taskvas start` so you can review the Board and Canvas.
-  5. Archives a project with `taskvas archive --note "..."` only after you confirm.
+  5. Reads human review comments with `taskvas comment list --status open --json`, fixes the
+     prototype, replies with `taskvas comment reply`, and resolves the thread.
+  6. Archives a project with `taskvas archive --note "..."` only after you confirm.
 
 The skill never creates Taskvas files in your project repository and never hand-edits
-`tasks/*.json`, `links.json`, or `canvas.json`. See [`SKILL.md`](./SKILL.md) for the full rules,
+`tasks/*.json`, `links.json`, `canvas.json`, or `comments.json`. See [`SKILL.md`](./SKILL.md) for the full rules,
 commands, and prohibitions.
 
 ## Hub architecture
@@ -271,7 +287,8 @@ The hub is a single folder. Its default location is `~/.taskvas`; override it wi
 │     │        ├─ index.html          # required, responsive
 │     │        ├─ mobile.html         # optional, dedicated mobile layout
 │     │        └─ assets...           # relative assets inside this folder
-│     └─ canvas.json                  # optional; frame positions written by the UI
+│     ├─ canvas.json                  # optional; frame positions written by the UI
+│     └─ comments.json                # optional; pinned canvas comments and replies
 └─ archive/
    └─ 2026/12/15/toko-online.zip      # verified archive (with archive.json manifest inside)
 ```
@@ -290,8 +307,14 @@ The hub is a single folder. Its default location is `~/.taskvas`; override it wi
 - **Canvas.** `canvas.json` stores world coordinates per frame (`desktop`, `tablet`, `mobile`).
   Missing entries fall back to the auto layout: desktop x=0, tablet x=1600, mobile x=2440, and the
   next prototype rows down by 1264.
+- **Comments.** `comments.json` stores `{ version: 1, nextId, comments }`. Each comment records
+  `id` (`C-NNNN`, never reused after delete), `prototypeId` (`<taskId>/<prototype>`),
+  `frame` (`desktop | tablet | mobile`), normalized `anchor` (`{ x, y }` relative to the frame
+  viewport, clamped 0..1), `body`, `author` (`human | agent`), `status` (`open | resolved`),
+  timestamps, and `replies` (`C-0001-R1`, …). A comment whose prototype folder was removed stays
+  valid but simply has no visible pin until the prototype returns.
 - **Archives.** Written under `archive/YYYY/MM/DD/<slug>.zip` with `archive.json`, `project.md`,
-  `canvas.json` when present, `tasks/`, and `prototypes/`. Creation verifies the zip before
+  `canvas.json` when present, `comments.json` when present, `tasks/`, and `prototypes/`. Creation verifies the zip before
   deleting the active project folder and never overwrites an existing archive (a `-2`, `-3`, …
   suffix is added instead). Restore extracts to staging, re-links any recorded project folders
   that still exist, and refuses to overwrite an active slug with the same name.
@@ -299,7 +322,7 @@ The hub is a single folder. Its default location is `~/.taskvas`; override it wi
   inside the hub (`snapshot: <label>`) so hub history can be inspected or rolled back to the state
   just before the mutation.
 - **Atomic writes.** Hub files are written atomically, and `taskvas doctor` checks links, tasks,
-  prototypes, and archives for corruption or orphans. Use `taskvas doctor --strict` to exit 1 when
+  prototypes, comments, and archives for corruption or orphans. Use `taskvas doctor --strict` to exit 1 when
   issues are found.
 
 ## Demo hub
@@ -356,6 +379,11 @@ TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
 | `taskvas task add <title> [--desc <text>] [--priority low\|medium\|high] [--tag <tag>]...` | Add a task to the current project. |
 | `taskvas task list [--status todo\|doing\|done\|blocked]` | List tasks, optionally filtered by status. |
 | `taskvas task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...` | Update a task; `--tag` replaces all tags. |
+| `taskvas comment list [--status open\|resolved\|all] [--prototype <taskId/proto>] [--json]` | List canvas comments; `--json` emits only a JSON array. |
+| `taskvas comment add <text> --prototype <taskId/proto> --frame <name> --x <0..1> --y <0..1> [--author human\|agent]` | Add a pinned comment (CLI default author: `agent`). |
+| `taskvas comment reply <id> <text> [--author human\|agent]` | Reply to a comment (CLI default author: `agent`). |
+| `taskvas comment resolve <id>` | Mark a comment resolved. |
+| `taskvas comment reopen <id>` | Reopen a resolved comment. |
 | `taskvas archive [<slug>] [--note <text>]` | Archive a project to a verified zip (default: project linked to cwd). |
 | `taskvas archive list` | List archives in the hub. |
 | `taskvas restore <slug\|path.zip>` | Restore an archive as an active project. `--force` is rejected explicitly in this version. |
@@ -367,8 +395,8 @@ TASKVAS_HOME=/tmp/taskvas-demo taskvas task list
 Global options (usable before or after the subcommand):
 
 - `--hub <dir>` — hub directory for this invocation (default `$TASKVAS_HOME` or `~/.taskvas`).
-- `--project <slug>` — project for task commands (`task add`, `task list`, `task update`) instead
-  of the folder linked to the current directory.
+- `--project <slug>` — project for `task` and `comment` commands instead of the folder linked
+  to the current directory.
 
 ## Development
 
@@ -378,7 +406,8 @@ npm test
 ```
 
 The test suite uses Node's built-in test runner (`node --test`) and covers the hub, projects,
-tasks, archives, snapshots, doctor, CLI, server/API, web UI helpers, and the bundled demo hub. The
+tasks, comments, archives, snapshots, doctor, CLI, server/API, web UI helpers, and the bundled
+demo hub. The
 web UI under `web/` is dependency-free ES modules and CSS; there is no client build step.
 
 See [`DESIGN.md`](./DESIGN.md) for the visual system and interaction details and

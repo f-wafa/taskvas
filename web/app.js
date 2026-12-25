@@ -1,11 +1,15 @@
 import {
+  createComment,
   createTask,
+  deleteComment,
   deleteTask,
   getArchives,
+  getComments,
   getProject,
   getProjects,
   restoreArchive,
   saveCanvas,
+  updateComment,
   updateTask,
 } from '/api.js';
 import { archiveDownloadUrl, formatArchiveDate, formatBytes, sortArchives } from '/archive.js';
@@ -93,6 +97,10 @@ const canvasView = createCanvasView(document.getElementById('view-canvas'), {
     }
     return saved;
   },
+  onLoadComments: (slug) => getComments(slug),
+  onCreateComment: (slug, input) => createComment(slug, input),
+  onUpdateComment: (slug, id, patch) => updateComment(slug, id, patch),
+  onDeleteComment: (slug, id) => deleteComment(slug, id),
 });
 
 function h(tag, attrs = {}, ...children) {

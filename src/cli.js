@@ -1,6 +1,12 @@
 import { resolveHubDir } from './hub.js';
 import { linkProject, listProjects, resolveCurrentProject, resolveProjectSlug } from './projects.js';
 import { addTask, listTasks, updateTask } from './tasks.js';
+import {
+  addComment,
+  listComments,
+  removeComment,
+  updateComment,
+} from './comments.js';
 import { archiveProject, listArchives, restoreArchive } from './archive.js';
 import { doctorHub } from './doctor.js';
 import { startServer, VERSION } from './server.js';
@@ -30,6 +36,13 @@ Commands:
   task list [--status todo|doing|done|blocked]                List tasks (optionally filtered by status)
   task update <id> [--title <text>] [--desc <text>] [--status <s>] [--priority <p>] [--tag <tag>]...
                                                               Update a task (--tag replaces all tags)
+  comment list [--status open|resolved|all] [--prototype <id>] [--json]
+                                                              List comments (default: all statuses)
+  comment add <text> --prototype <taskId/proto> --frame <name> --x <0..1> --y <0..1>
+                [--author human|agent] [--json]               Add a pinned comment to a frame
+  comment reply <id> <text> [--author human|agent] [--json]   Reply to a comment
+  comment resolve <id> [--json]                               Mark a comment resolved
+  comment reopen <id> [--json]                                Reopen a resolved comment
   archive [<slug>] [--note <text>]                            Archive a project to a zip (default: project linked to cwd)
   archive list                                                List archives in the hub
   restore <slug|path.zip>                                     Restore an archive as an active project
@@ -41,7 +54,7 @@ Commands:
 
 Options:
   --hub <dir>       Hub directory (default: $TASKVAS_HOME or ~/.taskvas)
-  --project <slug>  Project for task commands (default: project linked to the current folder)
+  --project <slug>  Project for task and comment commands (default: project linked to the current folder)
 `;
 
 function splitGlobalFlags(args) {
@@ -239,6 +252,158 @@ function taskCommand(args, { hubDir, cwd, out, err, project }) {
   );
 }
 
+function parseCoordinate(flags, name) {
+  const raw = flags[name];
+  if (raw === undefined) {
+    throw new Error(
+      'Usage: taskvas comment add <text> --prototype <taskId/proto> --frame <name> --x <0..1> --y <0..1> [--author human|agent]'
+    );
+  }
+  const value = typeof raw === 'string' ? Number(raw) : Number.NaN;
+  if (raw === '' || !Number.isFinite(value)) {
+    throw new Error(`Option --${name} must be a finite number between 0 and 1.`);
+  }
+  return value;
+}
+
+function formatAnchor(anchor) {
+  return `(${Number(anchor.x).toFixed(2)}, ${Number(anchor.y).toFixed(2)})`;
+}
+
+function oneLineText(value) {
+  return String(value).replace(/\s+/g, ' ').trim();
+}
+
+function commentProject(hubDir, cwd, project) {
+  return project || resolveProjectSlug(hubDir, cwd);
+}
+
+function commentCommand(args, { hubDir, cwd, out, project }) {
+  const [subcommand, ...rest] = args;
+  const slugFor = (flags = {}) => commentProject(hubDir, cwd, flags.project || project);
+
+  if (subcommand === 'list') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      status: 'string',
+      prototype: 'string',
+      json: 'boolean',
+    });
+    if (positionals.length > 0) throw new Error('"comment list" does not take positional arguments.');
+    const status = flags.status === undefined || flags.status === 'all' ? undefined : flags.status;
+    const slug = slugFor(flags);
+    const comments = listComments(hubDir, slug, {
+      status,
+      prototypeId: flags.prototype,
+    });
+    if (flags.json) {
+      out(JSON.stringify(comments));
+      return 0;
+    }
+    if (comments.length === 0) {
+      out(`No comments in project "${slug}".`);
+      return 0;
+    }
+    for (const comment of comments) {
+      const replies = comment.replies.length
+        ? `  [${comment.replies.length} ${comment.replies.length === 1 ? 'reply' : 'replies'}]`
+        : '';
+      out(
+        `${comment.id}  ${comment.status.padEnd(8)} ${comment.prototypeId}  ${comment.frame}  ` +
+          `${formatAnchor(comment.anchor)}  ${comment.author}  ${oneLineText(comment.body)}${replies}`
+      );
+    }
+    return 0;
+  }
+
+  if (subcommand === 'add') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      prototype: 'string',
+      frame: 'string',
+      x: 'string',
+      y: 'string',
+      author: 'string',
+      json: 'boolean',
+    });
+    const text = positionals.join(' ').trim();
+    if (!text) {
+      throw new Error(
+        'Usage: taskvas comment add <text> --prototype <taskId/proto> --frame <name> --x <0..1> --y <0..1> [--author human|agent]'
+      );
+    }
+    if (!flags.prototype || !flags.frame) {
+      throw new Error(
+        'Usage: taskvas comment add <text> --prototype <taskId/proto> --frame <name> --x <0..1> --y <0..1> [--author human|agent]'
+      );
+    }
+    const anchor = { x: parseCoordinate(flags, 'x'), y: parseCoordinate(flags, 'y') };
+    const comment = addComment(hubDir, slugFor(flags), {
+      prototypeId: flags.prototype,
+      frame: flags.frame,
+      anchor,
+      body: text,
+      author: flags.author === undefined ? 'agent' : flags.author,
+    });
+    if (flags.json) {
+      out(JSON.stringify(comment));
+      return 0;
+    }
+    out(
+      `Added ${comment.id}: ${comment.prototypeId} ${comment.frame} ${formatAnchor(comment.anchor)}`
+    );
+    return 0;
+  }
+
+  if (subcommand === 'reply') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      author: 'string',
+      json: 'boolean',
+    });
+    const id = positionals[0];
+    const text = positionals.slice(1).join(' ').trim();
+    if (!id || !text) {
+      throw new Error('Usage: taskvas comment reply <id> <text> [--author human|agent] [--json]');
+    }
+    const comment = updateComment(hubDir, slugFor(flags), id, {
+      reply: { body: text, author: flags.author === undefined ? 'agent' : flags.author },
+    });
+    if (flags.json) {
+      out(JSON.stringify(comment));
+      return 0;
+    }
+    out(
+      `Replied to ${comment.id} (${comment.replies.length} ${comment.replies.length === 1 ? 'reply' : 'replies'}).`
+    );
+    return 0;
+  }
+
+  if (subcommand === 'resolve' || subcommand === 'reopen') {
+    const { positionals, flags } = parseCommandArgs(rest, {
+      project: 'string',
+      json: 'boolean',
+    });
+    if (positionals.length !== 1) {
+      throw new Error(`Usage: taskvas comment ${subcommand} <id> [--json]`);
+    }
+    const status = subcommand === 'resolve' ? 'resolved' : 'open';
+    const comment = updateComment(hubDir, slugFor(flags), positionals[0], { status });
+    if (flags.json) {
+      out(JSON.stringify(comment));
+      return 0;
+    }
+    out(`${subcommand === 'resolve' ? 'Resolved' : 'Reopened'} ${comment.id}.`);
+    return 0;
+  }
+
+  throw new Error(
+    subcommand
+      ? `Unknown "comment" subcommand "${subcommand}".`
+      : 'Usage: taskvas comment <list|add|reply|resolve|reopen> ...'
+  );
+}
+
 function archiveCommand(args, { hubDir, cwd, out, err }) {
   const [subcommand, ...rest] = args;
 
@@ -429,8 +594,10 @@ export async function main(argv, io = {}) {
       out(HELP);
       return 0;
     }
-    if (project && command !== 'task') {
-      throw new Error('Option --project is only valid for task commands.');
+    if (project && command !== 'task' && command !== 'comment') {
+      throw new Error(
+        'Option --project is only valid for task commands and comment commands.'
+      );
     }
 
     if (command === 'where') {
@@ -443,6 +610,7 @@ export async function main(argv, io = {}) {
     if (command === 'stop') return await stopCommand(args, { hubDir, out });
     if (command === 'project') return projectCommand(args, { hubDir, cwd, out });
     if (command === 'task') return taskCommand(args, { hubDir, cwd, out, err, project });
+    if (command === 'comment') return commentCommand(args, { hubDir, cwd, out, project });
     if (command === 'archive') return archiveCommand(args, { hubDir, cwd, out, err });
     if (command === 'restore') return restoreCommand(args, { hubDir, out, err });
     if (command === 'doctor') return doctorCommand(args, { hubDir, out });

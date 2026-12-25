@@ -4,6 +4,27 @@ All notable changes to Taskvas are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Canvas comments** — pinned review comments on canvas frames, stored per project in
+  `<hub>/projects/<slug>/comments.json` with monotonic comment IDs (`C-0001`) and per-comment
+  reply IDs (`C-0001-R1`). Comments carry prototype, frame, normalized anchor, body, author,
+  status, timestamps, and replies; missing files read as empty and corrupt files report clear
+  errors without crashing the server.
+- **Comments REST API** — `GET/POST /api/projects/<slug>/comments` and
+  `PATCH/DELETE /api/projects/<slug>/comments/<id>` with JSON content-type enforcement, status and
+  prototype filters, validation, and atomic hub writes.
+- **Comment CLI** — `taskvas comment list|add|reply|resolve|reopen` with `--json` output, `--project`
+  support, default author `agent`, and help text. Agent skill workflow updated with the review loop.
+- **Canvas comment UI** — toolbar **Comment** toggle (`C`, `aria-pressed`, open-count badge),
+  crosshair mode, native `<dialog>` composer with inline validation, numbered accessible pin
+  buttons positioned in world coordinates, and a thread panel for replies, Resolve/Reopen, and
+  inline-confirmed Delete. Comment and Interact modes are mutually exclusive.
+- **Archive/doctor** — `comments.json` is included in archive/restore when present, and
+  `taskvas doctor` reports corrupt comment stores.
+
 ## [0.2.1] - 2026-12-19
 
 ### Fixed

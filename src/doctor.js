@@ -3,6 +3,7 @@ import path from 'node:path';
 import { SLUG_PATTERN, readLinks } from './hub.js';
 import { readProject } from './projects.js';
 import { TASK_ID_PATTERN, listTasks, tasksDir } from './tasks.js';
+import { loadComments } from './comments.js';
 import { listArchives } from './archive.js';
 
 function readDirSafe(dir) {
@@ -125,6 +126,15 @@ export function doctorHub(hubDir) {
       issues.push({
         code: 'invalid-task',
         message: `Project "${slug}": tasks/${warning.file}: ${warning.message}`,
+      });
+    }
+
+    const { warnings: commentWarnings } = loadComments(hubDir, slug);
+    for (const warning of commentWarnings) {
+      issues.push({
+        code: 'invalid-comments',
+        file: 'comments.json',
+        message: `Project "${slug}": ${warning.message}`,
       });
     }
 
