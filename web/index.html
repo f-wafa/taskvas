@@ -99,6 +99,7 @@
                 <button type="button" class="canvas-retry" id="canvas-save-retry" hidden>
                   Retry save
                 </button>
+                <span class="canvas-comment-error" id="comment-error" role="alert" hidden></span>
               </div>
               <div class="canvas-controls" role="group" aria-label="Canvas controls">
                 <button type="button" class="tool-btn" id="canvas-zoom-out" aria-label="Zoom out">
@@ -116,6 +117,32 @@
                   +
                 </button>
                 <button type="button" class="tool-btn tool-btn-fit" id="canvas-fit">Fit</button>
+                <button
+                  type="button"
+                  class="tool-btn tool-btn-comment"
+                  id="canvas-comment-toggle"
+                  aria-pressed="false"
+                  title="Place comments on frames (C)"
+                >
+                  <svg
+                    class="tool-icon"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M2.5 3.5h11v7.5h-6L4.5 13.5V11h-2z" />
+                  </svg>
+                  <span>Comment</span>
+                  <span class="comment-count" id="comment-count" title="Open comments">0</span>
+                  <span class="sr-only">open comments</span>
+                </button>
                 <button
                   type="button"
                   class="tool-btn tool-btn-reset"
@@ -137,10 +164,13 @@
               <div class="canvas-world" id="canvas-world"></div>
               <div class="canvas-overlay" id="canvas-overlay" aria-hidden="true"></div>
               <div class="canvas-message" id="canvas-message" role="status" hidden></div>
+              <aside class="comment-panel" id="comment-panel" tabindex="-1" aria-label="Comment thread" hidden>
+                <div class="comment-panel-content" id="comment-panel-content"></div>
+              </aside>
               <p class="canvas-hint" id="canvas-hint" hidden>
                 <span class="canvas-hint-touch">Drag to pan · Pinch or Ctrl/⌘ + wheel zoom</span>
                 <span class="canvas-hint-keys"
-                  >Space + drag · 0 fit · Drag label to move · Double-click frame to interact</span
+                  >Space + drag · 0 fit · C comment · Drag label to move · Double-click frame to interact</span
                 >
               </p>
             </div>
@@ -271,6 +301,53 @@
           <span class="dialog-foot-spacer"></span>
           <button type="button" class="btn" id="task-cancel-btn">Cancel</button>
           <button type="submit" class="btn btn-primary" id="task-submit-btn">Add task</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="comment-dialog" class="task-dialog comment-dialog" aria-labelledby="comment-dialog-title">
+      <form id="comment-form" class="task-form" novalidate>
+        <header class="dialog-head">
+          <div>
+            <p class="eyebrow dialog-kicker" id="comment-dialog-kicker">New comment</p>
+            <h2 id="comment-dialog-title">Comment</h2>
+          </div>
+          <button
+            type="button"
+            class="dialog-close"
+            id="comment-dialog-close"
+            aria-label="Close dialog"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+
+        <p class="dialog-target" id="comment-dialog-target"></p>
+
+        <div id="comment-dialog-error" class="form-error" role="alert" hidden></div>
+
+        <div class="field">
+          <label class="field-label" for="comment-body">
+            Comment <span class="req" aria-hidden="true">*</span>
+          </label>
+          <textarea
+            id="comment-body"
+            name="body"
+            rows="4"
+            maxlength="2000"
+            placeholder="What should change at this spot?"
+            aria-describedby="comment-body-hint comment-dialog-error"
+            required
+          ></textarea>
+          <p class="field-hint" id="comment-body-hint">
+            Pinned to this frame spot. Ctrl/⌘ + Enter saves.
+          </p>
+        </div>
+
+        <footer class="dialog-foot">
+          <span class="dialog-foot-spacer"></span>
+          <button type="button" class="btn" id="comment-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="comment-save-btn">Save comment</button>
         </footer>
       </form>
     </dialog>

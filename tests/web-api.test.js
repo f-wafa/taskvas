@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApiError, apiFetch, getArchives, saveCanvas } from '../web/api.js';
+import {
+  ApiError,
+  apiFetch,
+  createComment,
+  deleteComment,
+  getArchives,
+  getComments,
+  saveCanvas,
+  updateComment,
+} from '../web/api.js';
 
 function withMockFetch(t, handler) {
   const original = globalThis.fetch;
@@ -43,6 +52,30 @@ test('apiFetch sends JSON headers and passes keepalive through saveCanvas', asyn
   const archives = await getArchives();
   assert.deepEqual(archives, { ok: true });
   assert.equal(calls[2].path, '/api/archives');
+});
+
+test('comment API helpers target comment routes and pass filters', async (t) => {
+  const calls = withMockFetch(t, () => jsonResponse({ comments: [] }));
+  await getComments('demo');
+  await getComments('demo', { status: 'open', prototypeId: 'T-0001/landing' });
+  await createComment('demo', { prototypeId: 'T-0001/landing', body: 'Note' });
+  await updateComment('demo', 'C-0001', { status: 'resolved' });
+  await deleteComment('demo', 'C-0001');
+
+  assert.equal(calls[0].path, '/api/projects/demo/comments');
+  assert.equal(calls[0].init.method, undefined);
+  assert.equal(
+    calls[1].path,
+    '/api/projects/demo/comments?status=open&prototypeId=T-0001%2Flanding'
+  );
+  assert.equal(calls[2].path, '/api/projects/demo/comments');
+  assert.equal(calls[2].init.method, 'POST');
+  assert.equal(JSON.parse(calls[2].init.body).body, 'Note');
+  assert.equal(calls[3].path, '/api/projects/demo/comments/C-0001');
+  assert.equal(calls[3].init.method, 'PATCH');
+  assert.deepEqual(JSON.parse(calls[3].init.body), { status: 'resolved' });
+  assert.equal(calls[4].path, '/api/projects/demo/comments/C-0001');
+  assert.equal(calls[4].init.method, 'DELETE');
 });
 
 test('apiFetch surfaces structured API errors and network failures', async (t) => {

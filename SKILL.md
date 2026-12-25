@@ -39,12 +39,14 @@ resolution order:
 │     │     ├─ index.html           # required, responsive
 │     │     ├─ mobile.html          # optional, distinct mobile layout
 │     │     └─ assets...            # optional relative assets
-│     └─ canvas.json                # optional, written by the web UI
+│     ├─ canvas.json                # optional, written by the web UI
+│     └─ comments.json              # optional, pinned canvas comments and replies
 └─ archive/YYYY/MM/DD/<slug>.zip
 ```
 
-- Never create `.taskvas/`, `tasks/`, `prototypes/`, `project.md`, `links.json`, or `canvas.json`
-  inside the user's project repository. The repository stays clean; only the hub holds Taskvas data.
+- Never create `.taskvas/`, `tasks/`, `prototypes/`, `project.md`, `links.json`, `canvas.json`,
+  or `comments.json` inside the user's project repository. The repository stays clean; only the
+  hub holds Taskvas data.
 - The linked project folder is only an identity anchor in `links.json`. Tasks and prototypes live
   in the hub, not in the repo.
 
@@ -142,11 +144,38 @@ taskvas start
 - If Taskvas is already running for the hub, the command reports the existing URL and exits with
   an error — reuse that URL instead of starting a second server. Stop it with `taskvas stop`.
 - Tell the user the URL and what to review: **Board** for tasks, **Canvas** for prototype frames
-  (pan, zoom, drag, interact), and **Archive** for archived projects.
+  (pan, zoom, drag, interact, pinned review comments), and **Archive** for archived projects.
 - Do not kill server processes or delete hub runtime files manually; `taskvas stop` is the
   supported way to stop.
 
-### 5. Archive only after explicit user confirmation
+### 5. Work through review comments
+
+Human reviewers pin comments on canvas frames in the web UI. Read them with the CLI — never by
+opening `comments.json`:
+
+```sh
+taskvas comment list --status open --json
+taskvas comment list --prototype T-0001/landing --json
+taskvas comment add "Catatan implementasi" --prototype T-0001/landing --frame mobile \
+  --x 0.5 --y 0.82
+taskvas comment reply C-0001 "Sudah diganti ke warna primary-700."
+taskvas comment resolve C-0001
+taskvas comment reopen C-0001
+```
+
+- `comment list` defaults to all statuses; `--status open|resolved|all` filters it and
+  `--prototype <taskId/prototype>` filters by prototype. `--json` prints only valid JSON to
+  stdout (an array for `list`, a comment object for the other commands).
+- `comment add` requires `--prototype`, `--frame` (`desktop`, `tablet`, or `mobile`), and anchor
+  coordinates `--x` / `--y` between 0 and 1 relative to the frame viewport. The anchor is clamped
+  to `0..1`; the prototype folder does not have to exist yet.
+- CLI commands default to author `agent`; API/UI comments default to author `human`.
+- Fix the prototype, then reply with what changed and `resolve` the thread. Use `reopen` if a
+  resolved issue needs another pass. Comments survive archive/restore with the project.
+- `--project <slug>` works with `comment` commands (`taskvas --project demo comment list ...`)
+  and `comment list --project demo`; default project is the linked folder.
+
+### 6. Archive only after explicit user confirmation
 
 Archiving builds a zip, verifies it, and then **removes the active project from the hub**. Never
 run it unprompted.
@@ -180,8 +209,10 @@ taskvas restore <slug|path.zip>
 
 - Never auto-invoke this skill without an explicit `@taskvas` in the user's message.
 - Never create Taskvas data files in the user's project repository.
-- Never hand-edit `tasks/*.json`, `links.json`, or `canvas.json`; use `taskvas` commands (or the
-  local web API through the UI).
-- Never overwrite `canvas.json` or delete hub data (projects, archives, tasks) outside the CLI flow.
+- Never hand-edit `tasks/*.json`, `links.json`, or `canvas.json`; use `taskvas` commands (or
+  the local web API through the UI). Never edit `comments.json` directly either — the comment
+  CLI and REST API are the only writers.
+- Never overwrite `canvas.json` or delete hub data (projects, archives, tasks, comments) outside the
+  CLI flow.
 - Never put external requests, CDNs, or build tooling in prototypes.
 - Never archive or restore without the user's explicit confirmation.

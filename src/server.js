@@ -8,6 +8,7 @@ import { SLUG_PATTERN, isInside, writeJsonAtomic } from './hub.js';
 import { listProjects, readProject } from './projects.js';
 import { TASK_ID_PATTERN, addTask, listTasks, removeTask, updateTask } from './tasks.js';
 import { canvasFilePath, listPrototypes, loadCanvas, validateCanvas } from './prototypes.js';
+import { COMMENT_ID_PATTERN, addComment, listComments, removeComment, updateComment } from './comments.js';
 import { listArchives, restoreArchive } from './archive.js';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -335,6 +336,42 @@ async function handleTasksWrite(req, res, hubDir, slug, taskId) {
   sendJson(res, 200, { ok: true, task }, req.method);
 }
 
+async function handleComments(req, res, hubDir, slug, commentId, searchParams) {
+  const isCollection = commentId === undefined;
+  const allowed = isCollection ? ['GET', 'HEAD', 'POST'] : ['PATCH', 'DELETE'];
+  if (!allowed.includes(req.method)) {
+    sendJson(res, 405, { error: 'Method not allowed.' }, req.method);
+    return;
+  }
+  resolveProjectOrThrow(hubDir, slug);
+
+  if (isCollection) {
+    if (req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const comment = addComment(hubDir, slug, body);
+      sendJson(res, 201, comment, req.method);
+      return;
+    }
+    const status = searchParams.get('status') ?? undefined;
+    const prototypeId = searchParams.get('prototypeId') ?? undefined;
+    const comments = listComments(hubDir, slug, { status, prototypeId });
+    sendJson(res, 200, { comments }, req.method);
+    return;
+  }
+
+  if (!COMMENT_ID_PATTERN.test(commentId)) {
+    throw httpError(400, `Invalid comment id ${JSON.stringify(commentId)} (expected e.g. C-0001).`);
+  }
+  if (req.method === 'PATCH') {
+    const body = await readJsonBody(req);
+    const comment = updateComment(hubDir, slug, commentId, body);
+    sendJson(res, 200, comment, req.method);
+    return;
+  }
+  const comment = removeComment(hubDir, slug, commentId);
+  sendJson(res, 200, { ok: true, comment }, req.method);
+}
+
 async function handleCanvasWrite(req, res, hubDir, slug) {
   if (req.method !== 'PUT') {
     sendJson(res, 405, { error: 'Method not allowed.' }, req.method);
@@ -449,7 +486,7 @@ async function handleArchiveRestore(req, res, hubDir) {
   );
 }
 
-async function handleApi(req, res, hubDir, pathname, version) {
+async function handleApi(req, res, hubDir, pathname, version, searchParams = new URLSearchParams()) {
   if (pathname === '/api/health') {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendJson(res, 405, { error: 'Method not allowed.' }, req.method);
@@ -533,6 +570,14 @@ async function handleApi(req, res, hubDir, pathname, version) {
       await handleCanvasWrite(req, res, hubDir, slug);
       return;
     }
+    if (segments.length === 4 && segments[3] === 'comments') {
+      await handleComments(req, res, hubDir, slug, undefined, searchParams);
+      return;
+    }
+    if (segments.length === 5 && segments[3] === 'comments') {
+      await handleComments(req, res, hubDir, slug, segments[4], searchParams);
+      return;
+    }
     sendJson(res, 404, { error: 'Not found.' }, req.method);
     return;
   }
@@ -558,7 +603,7 @@ async function handleRequest(req, res, { hubDir, webRoot, version }) {
 
   if (pathname === '/api' || pathname.startsWith('/api/')) {
     try {
-      await handleApi(req, res, hubDir, pathname, version);
+      await handleApi(req, res, hubDir, pathname, version, url.searchParams);
     } catch (error) {
       if (!res.headersSent) sendJson(res, errorStatus(error), { error: error.message }, req.method);
       else res.destroy();

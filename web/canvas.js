@@ -1,4 +1,19 @@
 import { FRAME_COUNT, FRAME_PRESETS } from './frame-presets.js';
+import {
+  MAX_COMMENT_BODY,
+  anchorToWorld,
+  commentPinLabel,
+  extractCommentList,
+  formatCommentTime,
+  frameLabelFor,
+  normalizeAnchor,
+  openCommentCount,
+  removeComment as removeCommentFromList,
+  replaceComment,
+  sortComments,
+  validateCommentBody,
+  worldToAnchor,
+} from './comments.js';
 
 export { FRAME_COUNT, FRAME_PRESETS };
 
@@ -355,7 +370,17 @@ function buildLabel(prototype, frame, frameEl, slug, handlers) {
   return label;
 }
 
-export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
+export function createCanvasView(
+  root,
+  {
+    onRefresh,
+    onSaveCanvas,
+    onLoadComments,
+    onCreateComment,
+    onUpdateComment,
+    onDeleteComment,
+  } = {}
+) {
   if (!root) return null;
   const stage = root.querySelector('#canvas-stage');
   const world = root.querySelector('#canvas-world');
@@ -371,6 +396,50 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   const saveRetryBtn = root.querySelector('#canvas-save-retry');
   const messageEl = root.querySelector('#canvas-message');
   const hintEl = root.querySelector('#canvas-hint');
+  const commentToggleBtn = root.querySelector('#canvas-comment-toggle');
+  const commentCountEl = root.querySelector('#comment-count');
+  const commentErrorEl = root.querySelector('#comment-error');
+  const commentPanel = root.querySelector('#comment-panel');
+  const commentPanelContent = root.querySelector('#comment-panel-content');
+  const commentDialog =
+    typeof document !== 'undefined' && typeof document.getElementById === 'function'
+      ? document.getElementById('comment-dialog')
+      : null;
+  const commentForm = commentDialog && typeof commentDialog.querySelector === 'function'
+    ? commentDialog.querySelector('#comment-form')
+    : null;
+  const commentDialogKicker =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-dialog-kicker')
+      : null;
+  const commentDialogTitle =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-dialog-title')
+      : null;
+  const commentDialogTarget =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-dialog-target')
+      : null;
+  const commentDialogError =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-dialog-error')
+      : null;
+  const commentDialogClose =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-dialog-close')
+      : null;
+  const commentDialogBody =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-body')
+      : null;
+  const commentCancelBtn =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-cancel-btn')
+      : null;
+  const commentSaveBtn =
+    commentDialog && typeof commentDialog.querySelector === 'function'
+      ? commentDialog.querySelector('#comment-save-btn')
+      : null;
   if (!stage || !world) return null;
 
   let slug = null;
@@ -396,6 +465,20 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   let savedClearTimer = null;
   const pointers = new Map();
   const frameEls = new Map();
+  const pinEls = new Map();
+  let comments = [];
+  let commentsError = '';
+  let commentsToken = 0;
+  let commentMode = false;
+  let activeThreadId = null;
+  let panelDeleteConfirm = false;
+  let panelError = '';
+  let replyError = '';
+  let replyDraft = '';
+  let commentBusy = false;
+  let composer = null;
+  let composerBusy = false;
+  let pinsLayer = null;
 
   function applyViewport() {
     world.style.transform = `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`;
@@ -560,6 +643,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     const key = `${prototypeId}/${frameName}`;
     if (on) {
       if (interacting && interacting.key === key) return;
+      if (commentMode) setCommentMode(false);
       if (interacting) syncInteractUi(frameEls.get(interacting.key), false);
       const el = frameEls.get(key);
       if (!el) return;
@@ -638,6 +722,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       el.style.left = `${x}px`;
       el.style.top = `${y}px`;
     }
+    syncPinPositions();
     return true;
   }
 
@@ -761,13 +846,554 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
         el.dataset.source = frame.source;
       }
     }
+    syncPinPositions();
+  }
+
+  function commentFrameExists(prototypeId, frameName) {
+    return layouts.some(
+      (prototype) =>
+        prototype.id === prototypeId &&
+        (prototype.frames || []).some((frame) => frame.name === frameName)
+    );
+  }
+
+  function findComment(id) {
+    return comments.find((comment) => comment && comment.id === id) || null;
+  }
+
+  function syncPinPositions() {
+    if (!pinsLayer) return;
+    for (const comment of comments) {
+      const pin = pinEls.get(comment.id);
+      if (!pin) continue;
+      const prototype = layouts.find((entry) => entry.id === comment.prototypeId);
+      const frame =
+        prototype &&
+        (prototype.frames || []).find((entry) => entry.name === comment.frame);
+      if (!frame) continue;
+      const point = anchorToWorld(frame, comment.anchor);
+      pin.style.left = `${point.x}px`;
+      pin.style.top = `${point.y}px`;
+    }
+  }
+
+  function createPin(comment, displayNumber) {
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = `canvas-pin is-${comment.status}`;
+    if (comment.id === activeThreadId) pin.classList.add('is-active');
+    pin.dataset.commentId = comment.id;
+    pin.dataset.prototype = comment.prototypeId;
+    pin.dataset.frame = comment.frame;
+    pin.textContent = String(displayNumber);
+    pin.setAttribute('aria-label', commentPinLabel(comment));
+    pin.setAttribute('aria-pressed', comment.id === activeThreadId ? 'true' : 'false');
+    pin.title = `${comment.id} · ${comment.status}`;
+    pin.addEventListener('pointerdown', (event) => event.stopPropagation());
+    pin.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (interacting) return;
+      openThread(comment.id);
+    });
+    return pin;
+  }
+
+  function visibleComments() {
+    return sortComments(comments).filter((comment) =>
+      commentFrameExists(comment.prototypeId, comment.frame)
+    );
+  }
+
+  function renderPins() {
+    if (!pinsLayer) return;
+    pinEls.clear();
+    const ordered = visibleComments();
+    const next = [];
+    ordered.forEach((comment, index) => {
+      const pin = createPin(comment, index + 1);
+      pinEls.set(comment.id, pin);
+      next.push(pin);
+    });
+    pinsLayer.replaceChildren(...next);
+    syncPinPositions();
+  }
+
+  function syncCommentUi() {
+    const openCount = openCommentCount(comments);
+    if (commentCountEl) commentCountEl.textContent = String(openCount);
+    if (commentToggleBtn) {
+      commentToggleBtn.setAttribute('aria-pressed', commentMode ? 'true' : 'false');
+      commentToggleBtn.classList.toggle('is-active', commentMode);
+      commentToggleBtn.title = `Place comments on frames (C) · ${openCount} open`;
+    }
+    if (commentErrorEl) {
+      commentErrorEl.hidden = !commentsError;
+      commentErrorEl.textContent = commentsError || '';
+      commentErrorEl.title = commentsError || '';
+    }
+  }
+
+  function setCommentMode(next) {
+    const on = Boolean(next);
+    if (on === commentMode) {
+      syncCommentUi();
+      return;
+    }
+    commentMode = on;
+    if (on) {
+      leaveInteract();
+      closeFrameMenu();
+      stage.classList.add('is-comment-mode');
+    } else {
+      stage.classList.remove('is-comment-mode');
+    }
+    syncCommentUi();
+  }
+
+  function commentEl(tagName, className, text) {
+    const node = document.createElement(tagName);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function commentButton(className, text, onClick) {
+    const button = commentEl('button', className, text);
+    button.type = 'button';
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function renderPanel() {
+    if (!commentPanel || !commentPanelContent) return;
+    const ordered = visibleComments();
+    const index = activeThreadId
+      ? ordered.findIndex((comment) => comment.id === activeThreadId)
+      : -1;
+    const comment = index >= 0 ? ordered[index] : null;
+    if (!comment) {
+      activeThreadId = null;
+      commentPanel.hidden = true;
+      commentPanelContent.replaceChildren();
+      return;
+    }
+    commentPanel.hidden = false;
+    commentPanelContent.replaceChildren();
+
+    const head = commentEl('div', 'comment-panel-head');
+    const headText = commentEl('div', 'comment-panel-head-text');
+    headText.append(
+      commentEl('p', 'eyebrow comment-panel-kicker', `Comment #${index + 1} · ${comment.id}`),
+      commentEl('h2', 'comment-panel-title', comment.prototypeId),
+      commentEl(
+        'p',
+        'comment-panel-target',
+        `${frameLabelFor(comment.frame)} · point (${Number(comment.anchor.x).toFixed(2)}, ${Number(comment.anchor.y).toFixed(2)})`
+      )
+    );
+    const closeBtn = commentButton('dialog-close comment-panel-close', '', () => closeThread());
+    closeBtn.setAttribute('aria-label', 'Close comment thread');
+    const closeGlyph = commentEl('span', '', '×');
+    closeGlyph.setAttribute('aria-hidden', 'true');
+    closeBtn.append(closeGlyph);
+    head.append(headText, closeBtn);
+
+    if (panelError) {
+      const errorBox = commentEl('div', 'form-error comment-panel-error', panelError);
+      errorBox.setAttribute('role', 'alert');
+      commentPanelContent.append(head, errorBox);
+    } else {
+      commentPanelContent.append(head);
+    }
+
+    const meta = commentEl('div', 'comment-meta');
+    meta.append(
+      commentEl('span', `comment-pill is-${comment.status}`, comment.status),
+      commentEl('span', 'comment-author', comment.author),
+      commentEl(
+        'span',
+        'comment-time',
+        formatCommentTime(comment.updatedAt || comment.createdAt)
+      )
+    );
+    const body = commentEl('p', 'comment-body', comment.body);
+    commentPanelContent.append(meta, body);
+
+    if (Array.isArray(comment.replies) && comment.replies.length > 0) {
+      const replies = commentEl('div', 'comment-replies');
+      for (const reply of comment.replies) {
+        const item = commentEl('article', 'comment-reply');
+        const replyMeta = commentEl('div', 'comment-meta');
+        replyMeta.append(
+          commentEl('span', 'comment-author', reply.author),
+          commentEl('span', 'comment-time', formatCommentTime(reply.createdAt))
+        );
+        item.append(replyMeta, commentEl('p', 'comment-body', reply.body));
+        replies.append(item);
+      }
+      commentPanelContent.append(replies);
+    }
+
+    const replyBox = commentEl('div', 'comment-reply-box');
+    const textarea = document.createElement('textarea');
+    textarea.className = 'comment-reply-input';
+    textarea.setAttribute('rows', '2');
+    textarea.setAttribute('maxlength', String(MAX_COMMENT_BODY));
+    textarea.setAttribute('aria-label', `Reply to ${comment.id}`);
+    textarea.placeholder = 'Reply to this comment…';
+    textarea.value = replyDraft;
+    textarea.addEventListener('input', () => {
+      replyDraft = textarea.value;
+    });
+    textarea.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        submitReply(comment.id);
+      }
+    });
+    const replyErrorEl = commentEl('p', 'field-error', replyError || '');
+    replyErrorEl.hidden = !replyError;
+    const replyBtn = commentButton(
+      'btn btn-primary comment-reply-submit',
+      commentBusy ? 'Replying…' : 'Reply',
+      () => submitReply(comment.id)
+    );
+    replyBtn.disabled = commentBusy;
+    replyBox.append(textarea, replyErrorEl, replyBtn);
+    commentPanelContent.append(replyBox);
+
+    const footer = commentEl('div', 'comment-actions');
+    const toggleBtn = commentButton(
+      'btn comment-status-btn',
+      comment.status === 'open' ? 'Resolve' : 'Reopen',
+      () => changeCommentStatus(comment.id, comment.status === 'open' ? 'resolved' : 'open')
+    );
+    toggleBtn.disabled = commentBusy;
+    footer.append(toggleBtn);
+
+    if (panelDeleteConfirm) {
+      const confirm = commentEl('div', 'delete-confirm comment-delete-confirm');
+      const count = comment.replies.length;
+      confirm.append(
+        commentEl(
+          'p',
+          '',
+          `Delete ${comment.id}${count ? ` and its ${count} ${count === 1 ? 'reply' : 'replies'}` : ''}? This cannot be undone.`
+        )
+      );
+      const confirmActions = commentEl('div', 'delete-actions');
+      const confirmBtn = commentButton(
+        'btn btn-danger-solid comment-delete-confirm-btn',
+        commentBusy ? 'Deleting…' : 'Delete comment',
+        () => deleteThread(comment.id)
+      );
+      confirmBtn.disabled = commentBusy;
+      const cancelBtn = commentButton('btn comment-delete-cancel-btn', 'Cancel', () => {
+        panelDeleteConfirm = false;
+        renderPanel();
+      });
+      cancelBtn.disabled = commentBusy;
+      confirmActions.append(confirmBtn, cancelBtn);
+      confirm.append(confirmActions);
+      footer.append(confirm);
+    } else {
+      const deleteBtn = commentButton(
+        'btn btn-danger comment-delete-btn',
+        'Delete',
+        () => {
+          panelDeleteConfirm = true;
+          panelError = '';
+          renderPanel();
+        }
+      );
+      deleteBtn.disabled = commentBusy;
+      footer.append(deleteBtn);
+    }
+    commentPanelContent.append(footer);
+  }
+
+  function openThread(id) {
+    if (!findComment(id)) return;
+    if (activeThreadId !== id) {
+      replyDraft = '';
+      replyError = '';
+      panelDeleteConfirm = false;
+    }
+    activeThreadId = id;
+    panelError = '';
+    renderPins();
+    renderPanel();
+    if (commentPanel && typeof commentPanel.focus === 'function') {
+      commentPanel.focus({ preventScroll: true });
+    }
+  }
+
+  function closeThread() {
+    if (!activeThreadId) return;
+    const previousId = activeThreadId;
+    activeThreadId = null;
+    panelDeleteConfirm = false;
+    panelError = '';
+    replyError = '';
+    replyDraft = '';
+    renderPins();
+    renderPanel();
+    const pin = pinEls.get(previousId);
+    if (pin && typeof pin.focus === 'function') pin.focus({ preventScroll: true });
+  }
+
+  async function submitReply(commentId) {
+    if (commentBusy) return;
+    const check = validateCommentBody(replyDraft, 'Reply');
+    if (!check.ok) {
+      replyError = check.error;
+      renderPanel();
+      return;
+    }
+    if (!onUpdateComment || !slug) {
+      replyError = 'Could not save reply.';
+      renderPanel();
+      return;
+    }
+    commentBusy = true;
+    panelError = '';
+    replyError = '';
+    renderPanel();
+    try {
+      const updated = await onUpdateComment(slug, commentId, {
+        reply: { body: check.value, author: 'human' },
+      });
+      if (!updated || !updated.id) throw new Error('Could not save reply.');
+      comments = replaceComment(comments, updated);
+      replyDraft = '';
+    } catch (error) {
+      replyError = error && error.message ? error.message : 'Could not save reply.';
+    } finally {
+      commentBusy = false;
+      renderPins();
+      syncCommentUi();
+      renderPanel();
+    }
+  }
+
+  async function changeCommentStatus(commentId, status) {
+    if (commentBusy) return;
+    if (!onUpdateComment || !slug) {
+      panelError = 'Could not update comment.';
+      renderPanel();
+      return;
+    }
+    commentBusy = true;
+    panelError = '';
+    renderPanel();
+    try {
+      const updated = await onUpdateComment(slug, commentId, { status });
+      if (!updated || !updated.id) throw new Error('Could not update comment.');
+      comments = replaceComment(comments, updated);
+      panelDeleteConfirm = false;
+    } catch (error) {
+      panelError = error && error.message ? error.message : 'Could not update comment.';
+    } finally {
+      commentBusy = false;
+      renderPins();
+      syncCommentUi();
+      renderPanel();
+    }
+  }
+
+  async function deleteThread(commentId) {
+    if (commentBusy) return;
+    if (!onDeleteComment || !slug) {
+      panelError = 'Could not delete comment.';
+      renderPanel();
+      return;
+    }
+    commentBusy = true;
+    panelError = '';
+    renderPanel();
+    try {
+      await onDeleteComment(slug, commentId);
+      comments = removeCommentFromList(comments, commentId);
+      if (activeThreadId === commentId) activeThreadId = null;
+      panelDeleteConfirm = false;
+      replyDraft = '';
+      replyError = '';
+    } catch (error) {
+      panelError = error && error.message ? error.message : 'Could not delete comment.';
+    } finally {
+      commentBusy = false;
+      renderPins();
+      syncCommentUi();
+      renderPanel();
+    }
+  }
+
+  async function loadProjectComments(targetSlug) {
+    const token = ++commentsToken;
+    if (!onLoadComments || !targetSlug) {
+      comments = [];
+      commentsError = '';
+      renderPins();
+      syncCommentUi();
+      renderPanel();
+      return;
+    }
+    try {
+      const payload = await onLoadComments(targetSlug);
+      if (token !== commentsToken || targetSlug !== slug) return;
+      comments = sortComments(extractCommentList(payload));
+      commentsError = '';
+    } catch (error) {
+      if (token !== commentsToken || targetSlug !== slug) return;
+      comments = [];
+      commentsError =
+        error && error.message ? error.message : 'Could not load comments.';
+    }
+    renderPins();
+    syncCommentUi();
+    renderPanel();
+  }
+
+  function setComposerError(message) {
+    if (commentDialogError) {
+      commentDialogError.hidden = !message;
+      commentDialogError.textContent = message || '';
+    }
+    if (commentDialogBody) {
+      if (message) commentDialogBody.setAttribute('aria-invalid', 'true');
+      else commentDialogBody.removeAttribute('aria-invalid');
+    }
+  }
+
+  function resetComposer() {
+    const wasOpen = Boolean(composer || composerBusy);
+    composer = null;
+    composerBusy = false;
+    if (wasOpen && typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('dialog-open');
+    }
+    setComposerError('');
+    if (commentSaveBtn) {
+      commentSaveBtn.disabled = false;
+      commentSaveBtn.textContent = 'Save comment';
+    }
+    if (commentCancelBtn) commentCancelBtn.disabled = false;
+  }
+
+  function openComposer(prototype, frame, anchor) {
+    if (
+      !commentDialog ||
+      typeof commentDialog.showModal !== 'function' ||
+      interacting ||
+      !commentMode
+    ) {
+      return;
+    }
+    const point = normalizeAnchor(anchor);
+    composer = {
+      prototypeId: prototype.id,
+      frameName: frame.name,
+      frameLabel: frame.label || frameLabelFor(frame.name),
+      anchor: point,
+    };
+    if (commentDialogKicker) commentDialogKicker.textContent = 'New comment';
+    if (commentDialogTitle) {
+      commentDialogTitle.textContent = `${prototype.id} · ${composer.frameLabel}`;
+    }
+    if (commentDialogTarget) {
+      commentDialogTarget.textContent = `${frame.name} · point (${point.x.toFixed(2)}, ${point.y.toFixed(2)})`;
+    }
+    if (commentDialogBody) commentDialogBody.value = '';
+    setComposerError('');
+    composerBusy = false;
+    if (commentSaveBtn) {
+      commentSaveBtn.disabled = false;
+      commentSaveBtn.textContent = 'Save comment';
+    }
+    if (commentCancelBtn) commentCancelBtn.disabled = false;
+    commentDialog.showModal();
+    document.body.classList.add('dialog-open');
+    if (commentDialogBody && typeof commentDialogBody.focus === 'function') {
+      commentDialogBody.focus();
+    }
+  }
+
+  function closeComposer() {
+    if (commentDialog && commentDialog.open && typeof commentDialog.close === 'function') {
+      commentDialog.close();
+    }
+    resetComposer();
+  }
+
+  async function submitComposer() {
+    if (!composer || composerBusy) return;
+    const check = validateCommentBody(commentDialogBody ? commentDialogBody.value : '');
+    if (!check.ok) {
+      setComposerError(check.error);
+      if (commentDialogBody && typeof commentDialogBody.focus === 'function') {
+        commentDialogBody.focus();
+      }
+      return;
+    }
+    if (!onCreateComment || !slug) {
+      setComposerError('Could not save comment.');
+      return;
+    }
+    const target = composer;
+    composerBusy = true;
+    setComposerError('');
+    if (commentSaveBtn) {
+      commentSaveBtn.disabled = true;
+      commentSaveBtn.textContent = 'Saving…';
+    }
+    if (commentCancelBtn) commentCancelBtn.disabled = true;
+    try {
+      const created = await onCreateComment(slug, {
+        prototypeId: target.prototypeId,
+        frame: target.frameName,
+        anchor: { x: target.anchor.x, y: target.anchor.y },
+        body: check.value,
+        author: 'human',
+      });
+      if (!created || !created.id) throw new Error('Could not save comment.');
+      comments = replaceComment(comments, created);
+      if (commentDialog && commentDialog.open && typeof commentDialog.close === 'function') {
+        commentDialog.close();
+      }
+      resetComposer();
+      renderPins();
+      syncCommentUi();
+    } catch (error) {
+      composerBusy = false;
+      if (commentSaveBtn) {
+        commentSaveBtn.disabled = false;
+        commentSaveBtn.textContent = 'Save comment';
+      }
+      if (commentCancelBtn) commentCancelBtn.disabled = false;
+      setComposerError(error && error.message ? error.message : 'Could not save comment.');
+      if (commentDialogBody && typeof commentDialogBody.focus === 'function') {
+        commentDialogBody.focus();
+      }
+    }
+  }
+
+  function renderPinsLayer() {
+    pinsLayer = document.createElement('div');
+    pinsLayer.className = 'canvas-pins';
+    world.append(pinsLayer);
+    renderPins();
   }
 
   function renderWorld() {
     closeFrameMenu();
     world.replaceChildren();
     frameEls.clear();
-    if (layouts.length === 0) return;
+    pinEls.clear();
+    pinsLayer = null;
+    if (layouts.length === 0) {
+      renderPinsLayer();
+      return;
+    }
 
     const handlers = {
       closeMenu: closeFrameMenu,
@@ -817,8 +1443,20 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
           }
         });
         view.append(iframe);
+        view.addEventListener('click', (event) => {
+          if (!active || !ready || spaceDown || !commentMode || interacting) return;
+          if (event.target instanceof Element && event.target.closest('button, a')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const rect = stage.getBoundingClientRect();
+          const worldPoint = {
+            x: (event.clientX - rect.left - viewport.x) / viewport.zoom,
+            y: (event.clientY - rect.top - viewport.y) / viewport.zoom,
+          };
+          openComposer(prototype, frame, worldToAnchor(frame, worldPoint));
+        });
         view.addEventListener('dblclick', (event) => {
-          if (!active || !ready || spaceDown) return;
+          if (!active || !ready || spaceDown || commentMode) return;
           event.preventDefault();
           setInteract(prototype.id, frame.name, true);
         });
@@ -828,6 +1466,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
         frameEls.set(`${prototype.id}/${frame.name}`, frameEl);
       }
     }
+    renderPinsLayer();
   }
 
   function buildMessagePanel(spec) {
@@ -925,6 +1564,20 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
       cancelFrameDrag();
       closeFrameMenu();
+      if (commentMode) setCommentMode(false);
+      if (commentDialog && commentDialog.open) closeComposer();
+      commentsToken += 1;
+      comments = [];
+      commentsError = '';
+      activeThreadId = null;
+      panelDeleteConfirm = false;
+      panelError = '';
+      replyError = '';
+      replyDraft = '';
+      commentBusy = false;
+      resetComposer();
+      renderPanel();
+      syncCommentUi();
     }
     slug = nextSlug;
     ready = true;
@@ -982,6 +1635,8 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     }
     if (toolbar) toolbar.hidden = false;
     if (hintEl) hintEl.hidden = false;
+    syncCommentUi();
+    loadProjectComments(nextSlug);
     applyViewport();
 
     if (active) {
@@ -1014,6 +1669,8 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       pointers.clear();
       cancelFrameDrag();
       closeFrameMenu();
+      if (commentMode) setCommentMode(false);
+      if (commentDialog && commentDialog.open) closeComposer();
       if (interacting) setInteract(interacting.prototypeId, interacting.frameName, false);
     }
   }
@@ -1054,7 +1711,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       target instanceof Element &&
       Boolean(
         target.closest(
-          'button, a, input, select, textarea, [contenteditable="true"], .canvas-frame-menu'
+          'button, a, input, select, textarea, [contenteditable="true"], .canvas-frame-menu, .comment-panel'
         )
       )
     );
@@ -1064,6 +1721,13 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
     if (!active || !ready) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (isInteractiveTarget(event.target)) return;
+    if (
+      commentMode &&
+      event.target instanceof Element &&
+      event.target.closest('.canvas-frame-view')
+    ) {
+      return;
+    }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
     if (pointers.size === 2) {
@@ -1169,6 +1833,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
 
   function onWheel(event) {
     if (!active || !ready) return;
+    if (event.target instanceof Element && event.target.closest('.comment-panel')) return;
     event.preventDefault();
     closeFrameMenu();
     const point = stagePoint(event);
@@ -1200,6 +1865,7 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
 
   function onKeyDown(event) {
     if (!active || !ready) return;
+    if (commentDialog && commentDialog.open) return;
     if (isTypingTarget(event.target)) return;
 
     if (event.key === 'Escape') {
@@ -1213,6 +1879,11 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
         cancelFrameDrag();
         return;
       }
+      if (activeThreadId) {
+        event.preventDefault();
+        closeThread();
+        return;
+      }
       if (interacting) {
         event.preventDefault();
         setInteract(interacting.prototypeId, interacting.frameName, false);
@@ -1221,6 +1892,12 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if (event.key === 'c' || event.key === 'C') {
+      event.preventDefault();
+      setCommentMode(!commentMode);
+      return;
+    }
 
     const label =
       event.target instanceof Element && !openMenu
@@ -1318,6 +1995,42 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
   const handleRetrySave = () => {
     if (pendingSave && !saving) runSave();
   };
+  const handleToggleComment = () => {
+    if (!active || !ready) return;
+    setCommentMode(!commentMode);
+  };
+  const handleComposerClose = () => resetComposer();
+  const handleComposerCancel = (event) => {
+    if (composerBusy) {
+      event.preventDefault();
+      return;
+    }
+    resetComposer();
+  };
+  const handleComposerClick = (event) => {
+    if (event.target === commentDialog && !composerBusy) closeComposer();
+  };
+  const handleComposerSubmit = (event) => {
+    event.preventDefault();
+    submitComposer();
+  };
+  const handleComposerKeyDown = (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      submitComposer();
+    }
+  };
+  const handleComposerDismiss = () => {
+    if (!composerBusy) closeComposer();
+  };
+  commentToggleBtn?.addEventListener('click', handleToggleComment);
+  commentDialog?.addEventListener('close', handleComposerClose);
+  commentDialog?.addEventListener('cancel', handleComposerCancel);
+  commentDialog?.addEventListener('click', handleComposerClick);
+  commentForm?.addEventListener('submit', handleComposerSubmit);
+  commentDialogBody?.addEventListener('keydown', handleComposerKeyDown);
+  commentDialogClose?.addEventListener('click', handleComposerDismiss);
+  commentCancelBtn?.addEventListener('click', handleComposerDismiss);
   zoomInBtn?.addEventListener('click', handleZoomIn);
   zoomOutBtn?.addEventListener('click', handleZoomOut);
   zoomResetBtn?.addEventListener('click', handleZoomReset);
@@ -1367,6 +2080,14 @@ export function createCanvasView(root, { onRefresh, onSaveCanvas } = {}) {
       fitBtn?.removeEventListener('click', handleFit);
       resetLayoutBtn?.removeEventListener('click', handleResetLayout);
       saveRetryBtn?.removeEventListener('click', handleRetrySave);
+      commentToggleBtn?.removeEventListener('click', handleToggleComment);
+      commentDialog?.removeEventListener('close', handleComposerClose);
+      commentDialog?.removeEventListener('cancel', handleComposerCancel);
+      commentDialog?.removeEventListener('click', handleComposerClick);
+      commentForm?.removeEventListener('submit', handleComposerSubmit);
+      commentDialogBody?.removeEventListener('keydown', handleComposerKeyDown);
+      commentDialogClose?.removeEventListener('click', handleComposerDismiss);
+      commentCancelBtn?.removeEventListener('click', handleComposerDismiss);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

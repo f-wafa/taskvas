@@ -85,6 +85,42 @@ export function deleteTask(slug, id) {
   });
 }
 
+export function getComments(slug, { status, prototypeId } = {}) {
+  const params = new URLSearchParams();
+  if (status !== undefined) params.set('status', status);
+  if (prototypeId !== undefined) params.set('prototypeId', prototypeId);
+  const query = params.toString();
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(slug)}/comments${query ? `?${query}` : ''}`
+  );
+}
+
+export function createComment(slug, input) {
+  return apiFetch(`/api/projects/${encodeURIComponent(slug)}/comments`, {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function updateComment(slug, id, patch) {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(slug)}/comments/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: patch,
+    }
+  );
+}
+
+export function deleteComment(slug, id) {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(slug)}/comments/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+}
+
 export function saveCanvas(slug, canvas, { keepalive = false } = {}) {
   const options = {
     method: 'PUT',

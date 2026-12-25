@@ -10,6 +10,22 @@ import {
 } from '../web/archive.js';
 import { STATUS_COLUMNS, buildBoard, buildFrameSlots, pluralize } from '../web/board.js';
 import {
+  MAX_COMMENT_BODY,
+  anchorToWorld,
+  clampUnit,
+  commentPinLabel,
+  extractCommentList,
+  formatCommentTime,
+  frameLabelFor,
+  normalizeAnchor,
+  openCommentCount,
+  removeComment as removeCommentFromList,
+  replaceComment,
+  sortComments,
+  validateCommentBody,
+  worldToAnchor,
+} from '../web/comments.js';
+import {
   FIT_PADDING,
   FRAME_PRESETS,
   GRID_MAJOR_EVERY,
@@ -716,4 +732,108 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(canvasSource, /onSaveCanvas/);
   assert.match(canvasSource, /keepalive:\s*true/);
   assert.match(apiSource, /keepalive/);
+
+  // Canvas comments UI wiring.
+  assert.match(html, /id="canvas-comment-toggle"/);
+  assert.match(html, /id="canvas-comment-toggle"[\s\S]*?aria-pressed="false"/);
+  assert.match(html, /id="comment-count"/);
+  assert.match(html, /id="comment-dialog"/);
+  assert.match(html, /id="comment-form"/);
+  assert.match(html, /id="comment-body"/);
+  assert.match(html, /id="comment-panel"/);
+  assert.match(styles, /\.canvas-pin\s*\{/);
+  assert.match(styles, /\.canvas-pin\.is-resolved/);
+  assert.match(styles, /\.comment-panel\s*\{/);
+  assert.match(styles, /has-interaction\s+\.canvas-pin/);
+  assert.match(canvasSource, /canvas-pin/);
+  assert.match(canvasSource, /comment-panel/);
+  assert.match(canvasSource, /onLoadComments/);
+  assert.match(canvasSource, /onCreateComment/);
+  assert.match(canvasSource, /onUpdateComment/);
+  assert.match(canvasSource, /onDeleteComment/);
+  assert.match(canvasSource, /anchorToWorld/);
+  assert.match(apiSource, /export function getComments/);
+  assert.match(apiSource, /export function createComment/);
+  assert.match(apiSource, /export function updateComment/);
+  assert.match(apiSource, /export function deleteComment/);
+  assert.match(appSource, /getComments/);
+  assert.match(appSource, /createComment/);
+  assert.match(appSource, /updateComment/);
+  assert.match(appSource, /deleteComment/);
+});
+
+test('comment helpers clamp anchors, compute pin world positions, and format threads', () => {
+  assert.equal(clampUnit(-2), 0);
+  assert.equal(clampUnit(0.42), 0.42);
+  assert.equal(clampUnit(9), 1);
+  assert.equal(clampUnit('nope'), 0);
+  assert.deepEqual(normalizeAnchor({ x: 1.4, y: -0.2 }), { x: 1, y: 0 });
+  assert.deepEqual(normalizeAnchor(null), { x: 0, y: 0 });
+
+  const frame = { x: 100, y: 50, width: 1440, height: 900 };
+  assert.deepEqual(anchorToWorld(frame, { x: 0.5, y: 0.5 }), { x: 820, y: 500 });
+  const mobilePoint = anchorToWorld({ x: 0, y: 0, width: 390, height: 844 }, { x: 0.5, y: 0.82 });
+  assert.equal(mobilePoint.x, 195);
+  assert.ok(Math.abs(mobilePoint.y - 692.08) < 1e-9);
+  assert.deepEqual(worldToAnchor(frame, { x: 820, y: 500 }), { x: 0.5, y: 0.5 });
+  assert.deepEqual(worldToAnchor(frame, { x: -500, y: 99999 }), { x: 0, y: 1 });
+  assert.deepEqual(frameLabelFor('desktop'), 'Desktop');
+  assert.deepEqual(frameLabelFor('mobile'), 'Mobile');
+  assert.equal(frameLabelFor('unknown'), 'unknown');
+
+  const comments = [
+    { id: 'C-0010', status: 'open', body: 'Ten' },
+    { id: 'C-0002', status: 'resolved', body: 'Two' },
+    { id: 'C-0001', status: 'open', body: 'One' },
+  ];
+  assert.deepEqual(
+    sortComments(comments).map((comment) => comment.id),
+    ['C-0001', 'C-0002', 'C-0010']
+  );
+  assert.equal(openCommentCount(comments), 2);
+  assert.equal(openCommentCount([]), 0);
+
+  const valid = validateCommentBody('  Halo  ');
+  assert.deepEqual(valid, { ok: true, value: 'Halo' });
+  assert.equal(validateCommentBody('   ').ok, false);
+  assert.equal(validateCommentBody('x'.repeat(MAX_COMMENT_BODY + 1)).ok, false);
+  assert.equal(validateCommentBody('x'.repeat(MAX_COMMENT_BODY)).ok, true);
+  assert.equal(validateCommentBody(null).ok, false);
+  assert.match(validateCommentBody('', 'Reply').error, /^Reply cannot be empty/);
+
+  const long = 'a'.repeat(200);
+  const label = commentPinLabel({ id: 'C-0001', body: long });
+  assert.match(label, /^Komentar C-0001: /);
+  assert.ok(label.length < long.length);
+  assert.equal(commentPinLabel({ id: 'C-0002', body: '  Rapikan   spacing  ' }), 'Komentar C-0002: Rapikan spacing');
+  assert.equal(commentPinLabel(null), 'Komentar C-0000: ');
+
+  const now = Date.parse('2026-12-25T10:10:00.000Z');
+  assert.equal(formatCommentTime('2026-12-25T10:09:40.000Z', now), 'just now');
+  assert.equal(formatCommentTime('2026-12-25T10:05:00.000Z', now), '5m ago');
+  assert.equal(formatCommentTime('2026-12-25T08:10:00.000Z', now), '2h ago');
+  assert.equal(formatCommentTime('2026-12-23T10:10:00.000Z', now), '2d ago');
+  assert.equal(formatCommentTime('2026-10-01T10:10:00.000Z', now), '2026-10-01');
+  assert.equal(formatCommentTime('not a date', now), '');
+  assert.equal(formatCommentTime('2026-12-25T10:05:00.000Z', '2026-12-25T10:10:00.000Z'), '5m ago');
+
+  const first = { id: 'C-0001', status: 'open', body: 'One' };
+  const second = { id: 'C-0002', status: 'open', body: 'Two' };
+  const updated = { ...first, status: 'resolved' };
+  assert.deepEqual(
+    replaceComment([first, second], updated).map((comment) => [comment.id, comment.status]),
+    [
+      ['C-0001', 'resolved'],
+      ['C-0002', 'open'],
+    ]
+  );
+  assert.deepEqual(
+    replaceComment([first], second).map((comment) => comment.id),
+    ['C-0001', 'C-0002']
+  );
+  assert.deepEqual(removeCommentFromList([first, second], 'C-0001').map((comment) => comment.id), ['C-0002']);
+  assert.deepEqual(extractCommentList({ comments: [first] }), [first]);
+  assert.deepEqual(extractCommentList([second]), [second]);
+  assert.deepEqual(extractCommentList(null), []);
+  assert.deepEqual(extractCommentList({}), []);
 });

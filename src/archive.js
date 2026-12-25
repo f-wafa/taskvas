@@ -51,6 +51,8 @@ export function collectProjectFiles(projectDir) {
   if (fs.existsSync(projectFile)) files.push('project.md');
   const canvasFile = path.join(projectDir, 'canvas.json');
   if (fs.existsSync(canvasFile)) files.push('canvas.json');
+  const commentsFile = path.join(projectDir, 'comments.json');
+  if (fs.existsSync(commentsFile)) files.push('comments.json');
   walkFiles(path.join(projectDir, 'tasks'), 'tasks', files);
   walkFiles(path.join(projectDir, 'prototypes'), 'prototypes', files);
   return files.sort((a, b) => a.localeCompare(b));
