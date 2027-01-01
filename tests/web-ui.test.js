@@ -760,6 +760,36 @@ test('web shell is served with topbar, project selector, tabs, and read views', 
   assert.match(appSource, /createComment/);
   assert.match(appSource, /updateComment/);
   assert.match(appSource, /deleteComment/);
+
+  // Theme toggle wiring.
+  assert.match(html, /<meta name="color-scheme" content="dark light" \/>/);
+  assert.match(html, /<script src="\/theme-init\.js"><\/script>\s*<link rel="stylesheet" href="\/styles\.css" \/>/);
+  assert.match(html, /id="theme-toggle"/);
+  assert.match(html, /id="theme-toggle-label"/);
+  assert.match(html, /class="theme-icon theme-icon-sun"/);
+  assert.match(html, /class="theme-icon theme-icon-moon"/);
+  assert.match(styles, /:root\[data-theme="light"\]\s*\{[^}]*color-scheme:\s*light/);
+  assert.match(styles, /\.theme-toggle\s*\{/);
+  assert.match(appSource, /from '\/theme\.js'/);
+  assert.match(appSource, /wireTheme\(\)/);
+  assert.match(appSource, /prefers-color-scheme: light/);
+  assert.match(appSource, /taskvas\.theme|THEME_STORAGE_KEY/);
+
+  const theme = await fetch(`${url}/theme.js`);
+  assert.equal(theme.status, 200);
+  assert.match(theme.headers.get('content-type'), /javascript/);
+  const themeSource = await theme.text();
+  assert.match(themeSource, /export function resolveTheme/);
+  assert.match(themeSource, /export function applyTheme/);
+  assert.match(themeSource, /export function nextTheme/);
+
+  const themeInit = await fetch(`${url}/theme-init.js`);
+  assert.equal(themeInit.status, 200);
+  assert.match(themeInit.headers.get('content-type'), /javascript/);
+  const themeInitSource = await themeInit.text();
+  assert.match(themeInitSource, /taskvas\.theme/);
+  assert.match(themeInitSource, /prefers-color-scheme: light/);
+  assert.match(themeInitSource, /dataset\.theme/);
 });
 
 test('comment helpers clamp anchors, compute pin world positions, and format threads', () => {

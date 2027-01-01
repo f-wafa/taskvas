@@ -17,6 +17,13 @@ import { buildBoard, buildFrameSlots, pluralize } from '/board.js';
 import { createCanvasView } from '/canvas.js';
 import { FRAME_COUNT } from '/frame-presets.js';
 import {
+  THEME_STORAGE_KEY,
+  applyTheme,
+  nextTheme,
+  normalizeTheme,
+  resolveTheme,
+} from '/theme.js';
+import {
   buildCreatePayload,
   buildUpdatePayload,
   taskFormValues,
@@ -86,6 +93,8 @@ const els = {
   archiveError: document.getElementById('archive-error'),
   archiveEmpty: document.getElementById('archive-empty'),
   archiveList: document.getElementById('archive-list'),
+  themeToggle: document.getElementById('theme-toggle'),
+  themeColorMeta: document.querySelector('meta[name="theme-color"]'),
 };
 
 const canvasView = createCanvasView(document.getElementById('view-canvas'), {
@@ -145,6 +154,74 @@ function storeProject(slug) {
   } catch {
     // Storage can be disabled; selection just will not persist.
   }
+}
+
+const themeMedia = window.matchMedia
+  ? window.matchMedia('(prefers-color-scheme: light)')
+  : null;
+
+function readStoredTheme() {
+  try {
+    return normalizeTheme(localStorage.getItem(THEME_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function storeTheme(theme) {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Storage can be disabled; the theme just will not persist.
+  }
+}
+
+function currentTheme() {
+  return (
+    normalizeTheme(document.documentElement.dataset.theme) ||
+    resolveTheme(null, Boolean(themeMedia && themeMedia.matches))
+  );
+}
+
+function renderThemeToggle(theme) {
+  if (!els.themeToggle) return;
+  const next = nextTheme(theme);
+  const action = `Switch to ${next} mode`;
+  els.themeToggle.setAttribute('aria-label', action);
+  els.themeToggle.title = action;
+}
+
+function setTheme(theme, { persist = true } = {}) {
+  const resolved = applyTheme(theme, { meta: els.themeColorMeta });
+  renderThemeToggle(resolved);
+  if (persist) storeTheme(resolved);
+  return resolved;
+}
+
+function wireTheme() {
+  setTheme(currentTheme(), { persist: false });
+  if (els.themeToggle) {
+    els.themeToggle.addEventListener('click', () => {
+      setTheme(nextTheme(currentTheme()));
+    });
+  }
+  if (themeMedia) {
+    const onSchemeChange = (event) => {
+      if (readStoredTheme()) return;
+      setTheme(resolveTheme(null, event.matches), { persist: false });
+    };
+    if (typeof themeMedia.addEventListener === 'function') {
+      themeMedia.addEventListener('change', onSchemeChange);
+    } else if (typeof themeMedia.addListener === 'function') {
+      themeMedia.addListener(onSchemeChange);
+    }
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key !== THEME_STORAGE_KEY) return;
+    setTheme(resolveTheme(event.newValue, Boolean(themeMedia && themeMedia.matches)), {
+      persist: false,
+    });
+  });
 }
 
 function tabFromHash() {
@@ -1166,6 +1243,7 @@ function render() {
 }
 
 function init() {
+  wireTheme();
   wireTabs();
   wireProjectSelect();
   wireTaskDialog();

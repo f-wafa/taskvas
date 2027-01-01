@@ -2,7 +2,7 @@
 name: "Taskvas Darkroom Machined"
 slug: "taskvas-darkroom-machined"
 schema: "freedesignmd/v2"
-description: "Darkroom light-table interface: 24px safelight blueprint grid, 1px hairlines, 2px corners, crop marks and mono dimension labels over film-base charcoal, bone text, safelight amber, blocked red and done green."
+description: "Darkroom light-table interface in two modes: dark (film-base charcoal, bone text, safelight amber) and light (warm-paper daylight contact sheet, ink text, deep amber), sharing 24px blueprint grids, 1px hairlines, 2px corners, crop marks and mono dimension labels."
 source: "Taskvas local design system (structure adapted from Argent Machined)"
 aesthetic: "technical"
 industry: "developer"
@@ -35,6 +35,28 @@ colors:
     success: "#86b58a"
     warning: "#f0a03c"
     warningForeground: "#140c02"
+  light:
+    background: "#f2eee5"
+    foreground: "#1e1a15"
+    card: "#fbf9f3"
+    cardForeground: "#1e1a15"
+    muted: "#ece7dc"
+    mutedForeground: "#575044"
+    subtleForeground: "#6b6356"
+    primary: "#96520a"
+    primaryForeground: "#fff8ec"
+    secondary: "#ece7dc"
+    secondaryForeground: "#1e1a15"
+    accent: "rgba(150, 82, 10, 0.10)"
+    accentForeground: "#6f3c05"
+    border: "#d5cec0"
+    input: "#b4ab9b"
+    ring: "#96520a"
+    destructive: "#b3261e"
+    destructiveForeground: "#fff8ec"
+    success: "#2d6a3b"
+    warning: "#96520a"
+    warningForeground: "#fff8ec"
   primitives:
     room: "#0a0a0b"
     base: "#121214"
@@ -72,6 +94,9 @@ extras:
   sheen-dark: "linear-gradient(180deg, #1c1c20 0%, #131316 100%)"
   canvas-grid-minor: "#17171a"
   canvas-grid-major: "#232328"
+  sheen-light: "linear-gradient(180deg, #fdfbf6 0%, #f1ece1 100%)"
+  canvas-grid-minor-light: "#e7e1d6"
+  canvas-grid-major-light: "#d8d0c3"
 ---
 
 # Taskvas Darkroom Machined, DESIGN.md
@@ -83,7 +108,7 @@ extras:
 1. This is Taskvas's design system. It replaced the earlier "darkroom" notes and borrows its structure from Argent Machined; its palette and accents are Taskvas's own. Tokens and component rules live in [`web/styles.css`](./web/styles.css). Keep this file and that stylesheet in sync — the token block in section 10 mirrors the top of the stylesheet.
 2. **Agents:** before UI work, read `DESIGN.md` and use only its tokens and recipes. Prefer role variables (`--safelight`, `--card`, `--radius-md`) over raw hex. When a value is not in this file, it does not belong in the UI.
 3. **No network:** fonts are self-hosted under `web/fonts/` (Space Grotesk, IBM Plex Sans, IBM Plex Mono — SIL OFL, license texts alongside). Never add a Google Fonts link, CDN, icon pack or remote image. The app runs on `127.0.0.1`.
-4. **Dark only:** Taskvas is a darkroom. There is no light mode and no `.dark` toggle; `:root` is the dark palette and `color-scheme: dark`.
+4. **Two themes, dark by default:** `:root` is the Darkroom Machined dark palette (`color-scheme: dark`); `:root[data-theme="light"]` is the warm-paper daylight contact-sheet palette (`color-scheme: light`). `/theme-init.js` applies the stored choice (`localStorage` key `taskvas.theme`) or the system `prefers-color-scheme` before first paint, and the top-bar button with `#theme-toggle` switches between them. Every component must read theme tokens rather than raw colors so it works in both themes.
 5. **Language:** UI copy stays English. Domain numbers keep their units and prefixes (`T-0003`, `3 FRAMES`, `1 BLOCKED`, `37%`, `1440×900`).
 
 ## 1. Overview & personality
@@ -109,7 +134,7 @@ Taskvas Darkroom Machined is a technical drawing rendered as a workbench. The ro
 
 ## 2. Color
 
-Roles follow shadcn/ui naming: `primary` is always the brand / main-action color and `foreground` is always body text. Every text pair below meets WCAG AA (≥ 4.5:1) on its surface. Taskvas is dark-only, so only the dark palette exists.
+Roles follow shadcn/ui naming: `primary` is always the brand / main-action color and `foreground` is always body text. Every text pair below meets WCAG AA (≥ 4.5:1) on its surface. Taskvas ships two palettes with the same roles: dark (`:root`, default) and light (`:root[data-theme="light"]`).
 
 ### Dark palette (`:root`)
 
@@ -136,6 +161,30 @@ Roles follow shadcn/ui naming: `primary` is always the brand / main-action color
 | `success` | `--success` / `--done` | `#86b58a` | 8.01:1 on card | Done column, saved canvas status, archive flags |
 | `warning` | `--warning` | `#f0a03c` | | Attention shares safelight amber; blocked uses `destructive` |
 
+### Light palette (`:root[data-theme="light"]`)
+
+The light theme keeps the machined structure on warm paper — a daylight contact sheet rather than a cool-gray inversion. Deeper amber, red and green preserve WCAG AA contrast on paper.
+
+| Role | CSS variable | Value | Contrast |
+|---|---|---|---|
+| `background` | `--background` / `--room` | `#f2eee5` | Page canvas, the paper sheet |
+| `foreground` | `--foreground` / `--bone` | `#1e1a15` | 14.94:1 on background · 16.43:1 on card |
+| `card` | `--card` / `--base` | `#fbf9f3` | Cards, dialogs, panels |
+| `muted` | `--muted` / `--base-2` | `#ece7dc` | Inputs, selects, tool buttons, frame labels |
+| `mutedForeground` | `--muted-foreground` / `--dim` | `#575044` | 6.88:1 on background · 6.46:1 on muted |
+| `subtleForeground` | `--subtle-foreground` / `--faint` | `#6b6356` | 5.12:1 on background · 4.81:1 on muted |
+| `primary` | `--primary` / `--safelight` | `#96520a` | 5.17:1 on background · 4.85:1 on muted |
+| `primaryForeground` | `--primary-foreground` | `#fff8ec` | 5.67:1 on primary |
+| `secondary` | `--secondary` | `#ece7dc` | Secondary fills and button sheen base |
+| `accent` | `--accent` | `rgba(150, 82, 10, 0.10)` | Hover and selected washes |
+| `accentForeground` | `--accent-foreground` | `#6f3c05` | 7.45:1 on tinted card |
+| `border` | `--border` / `--line` | `#d5cec0` | Dividers, card outlines, frame separators |
+| `input` | `--input` / `--line-strong` | `#b4ab9b` | Input, select and secondary-button borders |
+| `destructive` | `--destructive` / `--blocked` | `#b3261e` | 5.65:1 on background · 5.61:1 on danger surface |
+| `destructiveForeground` | `--destructive-foreground` | `#fff8ec` | 6.19:1 on destructive |
+| `success` | `--success` / `--done` | `#2d6a3b` | 5.60:1 on background · 5.83:1 on success surface |
+| `warning` | `--warning` / `--safelight` | `#96520a` | Shares deep safelight amber |
+
 ### Palette primitives
 
 | Token | Hex | Character |
@@ -158,7 +207,7 @@ Roles follow shadcn/ui naming: `primary` is always the brand / main-action color
 - **Red and green are state, never decoration.** A blocked card earns red crop marks, a red-tinted border (`rgba(226, 86, 74, 0.42)`) and red workflow graphics; Done dots, the Done column dot, saved canvas text and archive flags use `--done`.
 - **Hairlines before shadows.** Depth comes from a 1px line and a 1px top highlight first; shadows only from `--shadow-sm|md|lg`.
 - **Warm neutrals, not cool grays.** All surface and text neutrals lean warm (bone/dim/faint). Do not introduce blue-gray or pure `#fff`/`#000` text.
-- **No light mode, no second accent.** There is no theme switch; the canvas's cutting-mat grid (`--grid-line-minor` `#17171a`, `--grid-line-major` `#232328`) is the only other fixed surface.
+- **Two themes, one accent.** Darkroom Machined is the default dark theme; the daylight contact sheet is the light theme (`:root[data-theme="light"]`) with deep safelight amber (`#96520a`). The top-bar toggle switches palettes through tokens only — no component hard-codes a theme color. The cutting-mat grid follows the theme (`--grid-line-minor` / `--grid-line-major`).
 
 ## 3. Typography
 
@@ -859,8 +908,9 @@ a { color: inherit; }
 - Align top bar, strip, header, board and archive to `--page-pad`; keep gaps and padding on the 4px scale (24px rhythm on the board).
 - Use 2px corners and 1px hairlines as the default built shape; give cards 8px crop marks colored by state.
 - Reserve safelight for the primary action, active tab, focus, hover borders and measured/selected values.
-- Give blocked cards red crop marks, a red-tinted border, red workflow accent and `#f0cfc9` title.
-- Keep card frame previews in the 1px film-strip well with `#0e0e10` wells and 9px mono numbers.
+- Give blocked cards red crop marks, a red-tinted border, red workflow accent and a `--danger-text-strong` title.
+- Keep card frame previews in the 1px film-strip well with `--frame-bg` wells and 9px mono numbers.
+- Check every surface in both themes with the top-bar toggle (`#theme-toggle`, which shows the next mode); use only theme tokens so dark and light stay in sync.
 - Use uppercase mono labels at 11px with `0.08em–0.14em` tracking, and `tabular-nums` for every counter and zoom readout.
 - Keep every label, hint and error message in English and in the same plain, technical voice as the CLI.
 
@@ -870,7 +920,7 @@ a { color: inherit; }
 - Don't fill large areas with safelight or put body copy on amber; the primary button and selection marks only.
 - Don't use gradients beyond `--sheen`, the top-bar anodized gradient, the lamp rule and the blueprint mask.
 - Don't use blocked red or done green decoratively, and never rely on color alone for status (column label + dot + card state).
-- Don't add a light mode, cool-gray palette, second brand color or chart palette; `warning` deliberately equals safelight.
+- Don't add a cool-gray palette, second brand color or chart palette; the light theme is warm paper (not an inverted gray theme), and `warning` deliberately equals safelight.
 - Don't imply shadows heavier than `--shadow-lg`, and never add glow, blur or neon effects.
 - Don't load external fonts, CSS, images, icons or analytics — Taskvas makes no network requests outside `127.0.0.1`.
 - Don't hide units or drop prefixes in canvas metrics; a bare number where a unit belongs is a bug.
@@ -881,7 +931,8 @@ These are the tokens defined at the top of `web/styles.css` (the production styl
 
 ```css
 /* Taskvas Darkroom Machined — tokens
- * Mirrors the top of web/styles.css. Dark-only. No external requests.
+ * Mirrors the top of web/styles.css. :root is the default dark theme;
+ * :root[data-theme="light"] is the daylight contact-sheet light theme. No external requests.
  */
 @font-face {
   font-family: "Space Grotesk";
@@ -932,6 +983,22 @@ These are the tokens defined at the top of `web/styles.css` (the production styl
   --grid-line-minor: #17171a;
   --grid-line-major: #232328;
 
+  /* Theme surfaces (light overrides below; full list in web/styles.css) */
+  --topbar-bg: linear-gradient(180deg, #1b1b1f 0%, #111113 100%);
+  --strip-bg: rgba(10, 10, 11, 0.72);
+  --surface-hover: #1c1c20;
+  --frame-bg: #0e0e10;
+  --menu-bg: #141417;
+  --panel-bg: rgba(18, 18, 20, 0.97);
+  --danger-bg: #1a1211;
+  --danger-text: #f0deda;
+  --danger-text-strong: #f0cfc9;
+  --success-bg: #101512;
+  --success-text: #dbe6d9;
+  --warn-bg: #17140f;
+  --warn-text: #f0e3cf;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a39d90' stroke-width='1.4'/%3E%3C/svg%3E");
+
   /* Semantic roles */
   --background: var(--room);
   --foreground: var(--bone);
@@ -950,6 +1017,7 @@ These are the tokens defined at the top of `web/styles.css` (the production styl
   --input: var(--line-strong);
   --ring: var(--safelight);
   --destructive: var(--blocked);
+  --destructive-foreground: #190504;
   --success: var(--done);
   --warning: var(--safelight);
 
@@ -1001,6 +1069,51 @@ These are the tokens defined at the top of `web/styles.css` (the production styl
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Light theme: daylight contact sheet. Applied by /theme-init.js before first paint. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --room: #f2eee5;
+  --base: #fbf9f3;
+  --base-2: #ece7dc;
+  --line: #d5cec0;
+  --line-strong: #b4ab9b;
+  --bone: #1e1a15;
+  --dim: #575044;
+  --faint: #6b6356;
+  --safelight: #96520a;
+  --blocked: #b3261e;
+  --done: #2d6a3b;
+
+  --grid-line-minor: #e7e1d6;
+  --grid-line-major: #d8d0c3;
+
+  --primary-foreground: #fff8ec;
+  --secondary: #ece7dc;
+  --secondary-foreground: #1e1a15;
+  --accent: rgba(150, 82, 10, 0.1);
+  --accent-foreground: #6f3c05;
+  --destructive-foreground: #fff8ec;
+
+  --topbar-bg: linear-gradient(180deg, #fbf9f4 0%, #f0ebe0 100%);
+  --strip-bg: rgba(251, 249, 243, 0.82);
+  --surface-hover: #e7e0d3;
+  --frame-bg: #eee9de;
+  --menu-bg: #fbf9f3;
+  --panel-bg: rgba(251, 249, 243, 0.98);
+  --danger-bg: #fbeae6;
+  --danger-text: #7a1d17;
+  --danger-text-strong: #7a1d17;
+  --success-bg: #edf5ec;
+  --success-text: #244a2d;
+  --warn-bg: #fbf4e6;
+  --warn-text: #5c3b0c;
+  --sheen: linear-gradient(180deg, #fdfbf6 0%, #f1ece1 100%);
+  --grid-line: rgba(150, 82, 10, 0.08);
+  --grid-line-strong: rgba(150, 82, 10, 0.16);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b6356' stroke-width='1.4'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }

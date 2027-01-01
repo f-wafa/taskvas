@@ -4,6 +4,23 @@ All notable changes to Taskvas are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- **Light and dark themes** — the web UI now has a **Light / Dark** toggle in the top bar (sun/moon
+  icon plus the next mode's name). The new light theme keeps the Darkroom Machined structure on a
+  warm-paper "daylight contact sheet" palette — paper surfaces (`#f2eee5` room, `#fbf9f3` cards),
+  ink text (`#1e1a15`), and deeper safelight amber (`#96520a`), blocked red (`#b3261e`), and done
+  green (`#2d6a3b`) so both themes meet WCAG AA contrast. Every surface, state ink, focus ring,
+  crop mark, wireframe preview, pin, menu, dialog, and notice is driven by theme tokens, including
+  the cutting-mat canvas grid and the select arrows.
+- **Theme persistence and system preference** — the choice is saved in `localStorage` under
+  `taskvas.theme`; `/theme-init.js` applies the stored theme (or `prefers-color-scheme` when no
+  choice is stored) before the stylesheet paints, so switching themes never flashes the wrong
+  palette. The UI follows live system-preference changes and other tabs until the user picks a
+  theme, and keeps `meta[name="theme-color"]` and `color-scheme` in sync.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

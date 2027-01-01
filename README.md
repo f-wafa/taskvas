@@ -198,6 +198,10 @@ $env:TASKVAS_HOME = "$HOME\taskvas-hub"
 
 ## Web UI
 
+- **Light and dark themes** — the top-bar theme button switches between the default Darkroom
+  Machined dark theme and the warm-paper light theme. The choice is saved in `localStorage`
+  (`taskvas.theme`); until you choose, the UI follows your system `prefers-color-scheme`. The
+  theme is applied before first paint, so there is no flash of the wrong palette.
 - **Board** — project header with task/prototype counts, **New task** and **Refresh**. Click a card
   (or press Enter/Space on it) to edit; change status in the dialog to move it between columns.
   Deleting asks for an inline confirmation. Broken hub files surface as a non-blocking warning
