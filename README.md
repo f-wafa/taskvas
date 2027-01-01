@@ -42,16 +42,24 @@ repositories.
 
 All screenshots use the bundled [`examples/demo`](./examples/demo) hub (Mira Ceramics).
 
+**Dark theme (default)**
+
 ![Taskvas board: four columns of tasks with priority, tags, and prototype thumbnails](./assets/screenshots/board.png)
 
 ![Taskvas canvas: live Desktop, Tablet, and Mobile prototype frames on the cutting-mat stage](./assets/screenshots/canvas.png)
+
+**Light theme**
+
+![Taskvas board in the light theme: warm paper surfaces and ink text](./assets/screenshots/board-light.png)
+
+![Taskvas canvas in the light theme: the cutting-mat stage on paper](./assets/screenshots/canvas-light.png)
 
 <details>
 <summary>More screenshots — task dialog and archive view</summary>
 
 ![New task dialog with title, description, status, priority, and tags](./assets/screenshots/new-task-dialog.png)
 
-![Archive view listing verified project archives with download and restore actions](./assets/screenshots/archive.png)
+![Archive view listing a verified project archive with download and restore actions](./assets/screenshots/archive.png)
 
 </details>
 

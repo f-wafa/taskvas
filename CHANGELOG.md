@@ -4,6 +4,15 @@ All notable changes to Taskvas are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2027-01-01
+
+### Changed
+
+- **Refreshed README screenshots** — the board, canvas, task-dialog, and archive screenshots now
+  show the current UI with the theme toggle and canvas comment controls, and the archive view
+  shows a verified archive with Download and Restore actions. Added light-theme board and canvas
+  previews to the README.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

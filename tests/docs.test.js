@@ -52,6 +52,8 @@ test('README covers features, installation, quickstart, skill, hub architecture,
     'assets/demo.gif',
     'assets/screenshots/board.png',
     'assets/screenshots/canvas.png',
+    'assets/screenshots/board-light.png',
+    'assets/screenshots/canvas-light.png',
     'assets/screenshots/new-task-dialog.png',
     'assets/screenshots/archive.png',
   ]) {
@@ -62,6 +64,8 @@ test('README covers features, installation, quickstart, skill, hub architecture,
   assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'social-preview.png')));
 
   const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.match(changelog, /## \[0\.4\.1\] - 2027-01-01/);
+  assert.match(changelog, /Refreshed README screenshots/);
   assert.match(changelog, /## \[0\.4\.0\] - 2027-01-01/);
   assert.match(changelog, /Light and dark themes/);
   assert.match(changelog, /## \[0\.3\.0\] - 2026-12-25/);
@@ -81,7 +85,7 @@ test('LICENSE is MIT and package metadata points at the GitHub repository', () =
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.name, 'taskvas');
-  assert.equal(pkg.version, '0.4.0');
+  assert.equal(pkg.version, '0.4.1');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.author, 'f-wafa');
   assert.deepEqual(pkg.repository, { type: 'git', url: 'git+https://github.com/f-wafa/taskvas.git' });
